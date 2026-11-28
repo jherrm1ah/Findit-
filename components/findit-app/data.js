@@ -3,6 +3,7 @@ import {
   Smartphone, Car, BatteryCharging, Sparkles, Leaf, Monitor, BookOpen, Package,
   Send, ShieldCheck, Star, Truck, BadgeCheck, ShieldPlus, PackageSearch,
   Bell, MessageCircle, Wallet, ShieldAlert, Tag, Zap,
+  Shirt, Footprints, Gem, Scissors, Brush, Palette, Baby, Dumbbell, Gamepad2, Sofa, ShoppingBasket, PawPrint, Gift,
 } from "lucide-react";
 import { CATEGORY_LABELS } from "../../lib/categories";
 
@@ -17,9 +18,16 @@ import { CATEGORY_LABELS } from "../../lib/categories";
 const CATEGORY_ICON_COMPONENTS = {
   BookOpen, Wrench, Package, Lightbulb, Droplet, Utensils, Droplets,
   GraduationCap, Briefcase, Smartphone, Car, BatteryCharging, Sparkles, Leaf, Monitor,
+  Shirt, Footprints, Gem, Scissors, Brush, Palette, Baby, Dumbbell, Gamepad2, Sofa, ShoppingBasket, PawPrint, Gift,
 };
 
 const DEFAULT_CATEGORY_ICON_KEYS = {
+  fashion: "Shirt",
+  shoesbags: "Footprints",
+  jewellery: "Gem",
+  fabrics: "Scissors",
+  hair: "Brush",
+  beauty: "Palette",
   reading: "BookOpen",
   tools: "Wrench",
   organization: "Package",
@@ -35,6 +43,13 @@ const DEFAULT_CATEGORY_ICON_KEYS = {
   weird: "Sparkles",
   plant: "Leaf",
   desk: "Monitor",
+  kids: "Baby",
+  sports: "Dumbbell",
+  gaming: "Gamepad2",
+  furniture: "Sofa",
+  food: "ShoppingBasket",
+  pets: "PawPrint",
+  gifts: "Gift",
 };
 
 export const GROUPS = Object.fromEntries(

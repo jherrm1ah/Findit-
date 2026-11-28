@@ -2013,6 +2013,7 @@ function PlansAdmin({ onLoadPlans, onUpdatePlan, onLoadBoostPlans, onUpdateBoost
 const ICON_KEY_OPTIONS = [
   "BookOpen", "Wrench", "Package", "Lightbulb", "Droplet", "Utensils", "Droplets",
   "GraduationCap", "Briefcase", "Smartphone", "Car", "BatteryCharging", "Sparkles", "Leaf", "Monitor",
+  "Shirt", "Footprints", "Gem", "Scissors", "Brush", "Palette", "Baby", "Dumbbell", "Gamepad2", "Sofa", "ShoppingBasket", "PawPrint", "Gift",
 ];
 
 // One category's editable fields — the same "price/limits as data, not

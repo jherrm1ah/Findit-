@@ -7,7 +7,7 @@ type Row = Record<string, unknown>;
 // add/rename/deactivate/reorder a category without a deploy, the same
 // "price/limits as data, not code" pattern already used for
 // subscription_plans (lib/subscriptions.ts). components/findit-app/data.js
-// still ships the SAME 15 categories as a static default (seeded here too,
+// still ships the same categories as a static default (seeded here too,
 // see supabase/migrations/017_categories.sql) purely so the client has
 // something to render before its one fetch of GET /api/categories resolves
 // — never a second source of truth for validity, only a fallback snapshot.
