@@ -4,10 +4,10 @@ import { motion } from "motion/react";
 import { X } from "lucide-react";
 import { DURATION, EASE, SPRING_SNAPPY } from "./motion";
 import { IconButton } from "./sharedMotion";
-import { FindItLogo, WelcomeIllustration } from "./WelcomeArt";
+import { FindItLogo } from "./WelcomeArt";
 
-// The "Let's get you started" screen, built entirely in code: the FindIt logo and the
-// illustration are drawn in SVG (WelcomeArt.jsx), and the heading, text and buttons are real, so
+// The "Let's get you started" screen, built entirely in code: the FindIt logo is drawn in
+// SVG (WelcomeArt.jsx) and sits centred in the space above the text, and the heading, text and buttons are real, so
 // everything is sharp on every screen, light to load, readable by screen readers, and the buttons
 // always sit exactly where they look, on any phone shape.
 //
@@ -37,19 +37,9 @@ export default function Welcome({ onGetStarted, onHaveAccount, onDismiss }) {
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: EASE }}
-          className="mt-10 flex justify-center [@media(max-height:700px)]:mt-5"
+          className="flex flex-1 items-center justify-center py-10"
         >
-          <FindItLogo className="text-[52px] [@media(max-height:700px)]:text-[40px]" />
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.6, ease: EASE, delay: 0.08 }}
-          className="my-auto flex justify-center py-4"
-        >
-          {/* Shrinks on short screens so both buttons always fit without scrolling. */}
-          <WelcomeIllustration className="h-auto max-h-[32vh] w-full max-w-[380px] [@media(max-height:700px)]:max-h-[26vh]" />
+          <FindItLogo className="text-[60px] [@media(max-height:700px)]:text-[48px]" />
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.15 }}>
