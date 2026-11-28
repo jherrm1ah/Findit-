@@ -19,7 +19,10 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
 const { createProduct, updateProduct, getProduct, listProducts, createOrderFromProduct, deleteProduct } = await import("./repo");
 
 function categories() {
-  return [{ id: "electronics", label: "Electronics", icon_key: "Package", sort_order: 0, active: true, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" }];
+  return [
+    { id: "electronics", label: "Electronics", icon_key: "Package", sort_order: 0, active: true, requires_size: false, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
+    { id: "fashion", label: "Fashion & Clothing", icon_key: "Shirt", sort_order: 1, active: true, requires_size: true, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
+  ];
 }
 
 beforeEach(() => {
@@ -277,5 +280,34 @@ describe("deleteProduct — blocks a seller from destroying evidence under revie
     const deleted = await deleteProduct(product.id, null);
     expect(deleted).toBe(true);
     expect(await getProduct(product.id)).toBeNull();
+  });
+});
+
+describe("size required for sized categories (migration 053)", () => {
+  it("refuses a clothing listing with no size, and saves it once the size is there", async () => {
+    await expect(createProduct(baseInput({ category: "fashion", name: "Ankara dress" }))).rejects.toThrow(/size/i);
+    await expect(createProduct(baseInput({ category: "fashion", name: "Ankara dress", variation: "   " }))).rejects.toThrow(/size/i);
+    const product = await createProduct(baseInput({ category: "fashion", name: "Ankara dress", variation: "S, M, L" }));
+    expect(product.variation).toBe("S, M, L");
+  });
+
+  it("doesn't ask for a size where size doesn't matter", async () => {
+    const product = await createProduct(baseInput());
+    expect(product.variation).toBeNull();
+  });
+
+  it("won't clear the size of a clothing listing or move a sizeless listing into clothing", async () => {
+    const dress = await createProduct(baseInput({ category: "fashion", name: "Ankara dress", variation: "M" }));
+    await expect(updateProduct(dress.id, { variation: "" })).rejects.toThrow(/size/i);
+    const cable = await createProduct(baseInput());
+    await expect(updateProduct(cable.id, { category: "fashion" })).rejects.toThrow(/size/i);
+    const moved = await updateProduct(cable.id, { category: "fashion", variation: "One size" });
+    expect(moved?.category).toBe("fashion");
+  });
+
+  it("leaves unrelated edits alone (a price change on an older listing)", async () => {
+    const cable = await createProduct(baseInput());
+    const updated = await updateProduct(cable.id, { price: 3000 });
+    expect(updated?.price).toBe(3000);
   });
 });
