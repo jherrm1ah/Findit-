@@ -1330,14 +1330,16 @@ function PayoutAccountCard({ payoutAccount, banks, onSave, saving }) {
   const [editing, setEditing] = useState(false);
   const [accountNumber, setAccountNumber] = useState("");
   const [bankCode, setBankCode] = useState("");
+  const [password, setPassword] = useState("");
 
   const save = async (e) => {
     e.preventDefault();
     try {
-      await onSave(accountNumber, bankCode);
+      await onSave(accountNumber, bankCode, password);
       setEditing(false);
       setAccountNumber("");
       setBankCode("");
+      setPassword("");
     } catch {
       // MainApp already surfaced a toast
     }
@@ -1398,10 +1400,21 @@ function PayoutAccountCard({ payoutAccount, banks, onSave, saving }) {
                 required
                 className="w-full border border-[#ECE9F7] rounded-lg px-2.5 py-2 text-[12.5px] outline-none"
               />
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Your FindIt password"
+                autoComplete="current-password"
+                required
+                aria-label="Your FindIt password, to confirm this change"
+                className="w-full border border-[#ECE9F7] rounded-lg px-2.5 py-2 text-[12.5px] outline-none"
+              />
+              <p className="text-[10.5px] text-[#8A8372]">For your safety we ask for your password and send you an alert whenever your payout account changes.</p>
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  disabled={saving || accountNumber.length !== 10 || !bankCode}
+                  disabled={saving || accountNumber.length !== 10 || !bankCode || !password}
                   className="flex-1 text-white text-[12.5px] font-semibold py-2 rounded-xl disabled:opacity-40"
                   style={{ background: "linear-gradient(135deg,#A855F7,#7C3AED)" }}
                 >

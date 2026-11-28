@@ -7,8 +7,10 @@ import {
   markTransactionDisputeResolved,
 } from "./transactionRecord";
 import { ValidationError } from "./errors";
+import { offPlatformSignal } from "./scamSignals";
 import {
   assertCanActivateProduct,
+  isOverProductLimit,
   assertCanCustomizeStore,
   assertCanUseStoreTemplate,
   assertCanUseStoreAccent,
@@ -351,27 +353,33 @@ export function computeSellerStatsMap(
   sellerRows: Array<{ name: string; status: string }>,
   reviewedOrderRows: Array<{ seller: string; my_rating: number | null }>
 ): Map<string, BaseSellerStats> {
-  const map = new Map<string, BaseSellerStats>();
+  const totals = new Map<string, { sum: number; count: number }>();
+  for (const row of reviewedOrderRows) {
+    if (row.my_rating == null) continue;
+    const agg = totals.get(row.seller) ?? { sum: 0, count: 0 };
+    agg.sum += row.my_rating;
+    agg.count += 1;
+    totals.set(row.seller, agg);
+  }
+  return computeSellerStatsMapFromTotals(sellerRows, totals);
+}
 
+// The same, from each store's rating total and count (seller_order_stats, migration 055).
+export function computeSellerStatsMapFromTotals(
+  sellerRows: Array<{ name: string; status: string }>,
+  ratingTotals: Map<string, { sum: number; count: number }>
+): Map<string, BaseSellerStats> {
+  const map = new Map<string, BaseSellerStats>();
   for (const row of sellerRows) {
     map.set(row.name, { verified: row.status === "approved", rating: null, orderCount: 0 });
   }
-
-  const ratingSums = new Map<string, { sum: number; count: number }>();
-  for (const row of reviewedOrderRows) {
-    if (row.my_rating == null) continue;
-    const agg = ratingSums.get(row.seller) ?? { sum: 0, count: 0 };
-    agg.sum += row.my_rating;
-    agg.count += 1;
-    ratingSums.set(row.seller, agg);
-  }
-  for (const [seller, agg] of ratingSums) {
+  for (const [seller, agg] of ratingTotals) {
+    if (agg.count <= 0) continue;
     const existing = map.get(seller) ?? { verified: false, rating: null, orderCount: 0 };
     existing.rating = Number((agg.sum / agg.count).toFixed(1));
     existing.orderCount = agg.count;
     map.set(seller, existing);
   }
-
   return map;
 }
 
@@ -381,7 +389,72 @@ export function computeSellerStatsMap(
 // read in this app still uses. If two different seller accounts share a
 // name (the exact scenario migration 009 exists for), the last one wins
 // here too — an existing limitation of name-keyed stats, not a new one.
+// Store ratings and trust levels change slowly, and every browse request needs all of them, so
+// each server instance keeps them for SELLER_STATS_TTL_MS. A new review or completed order
+// shows on listings within that time.
+const SELLER_STATS_TTL_MS = 30_000;
+let sellerStatsCache: { at: number; value: Promise<Map<string, SellerStats>> } | null = null;
+
 async function getSellerStatsMap(): Promise<Map<string, SellerStats>> {
+  if (process.env.NODE_ENV === "test") return loadSellerStatsMap();
+  const now = Date.now();
+  if (sellerStatsCache && now - sellerStatsCache.at < SELLER_STATS_TTL_MS) return sellerStatsCache.value;
+  const value = loadSellerStatsMap();
+  sellerStatsCache = { at: now, value };
+  value.catch(() => {
+    if (sellerStatsCache?.value === value) sellerStatsCache = null;
+  });
+  return value;
+}
+
+// Tests start each case from a fresh database.
+export function clearSellerStatsCache(): void {
+  sellerStatsCache = null;
+}
+
+type OrderOutcomes = {
+  ratingTotals: Map<string, { sum: number; count: number }>;
+  completedBySeller: Map<string, number>;
+  disputedBySeller: Map<string, number>;
+};
+
+async function sellerOrderOutcomes(db: ReturnType<typeof getDb>): Promise<OrderOutcomes> {
+  const completedBySeller = new Map<string, number>();
+  const disputedBySeller = new Map<string, number>();
+  const viewResult = await db.from("seller_order_stats").select("seller, rating_sum, rating_count, completed_count, disputed_count");
+  if (!viewResult.error && Array.isArray(viewResult.data)) {
+    const ratingTotals = new Map<string, { sum: number; count: number }>();
+    for (const r of viewResult.data as Row[]) {
+      const seller = r.seller as string;
+      const count = Number(r.rating_count) || 0;
+      if (count > 0) ratingTotals.set(seller, { sum: Number(r.rating_sum) || 0, count });
+      if (Number(r.completed_count)) completedBySeller.set(seller, Number(r.completed_count));
+      if (Number(r.disputed_count)) disputedBySeller.set(seller, Number(r.disputed_count));
+    }
+    return { ratingTotals, completedBySeller, disputedBySeller };
+  }
+
+  const ordersResult = await db.from("orders").select("seller, my_rating, reviewed").eq("reviewed", true);
+  const orderRows = assertNoError(ordersResult, "loading order reviews") as Row[];
+  const escrowResult = await db.from("orders").select("seller, escrow_status").in("escrow_status", ["released", "disputed"]);
+  const escrowRows = assertNoError(escrowResult, "loading order outcomes") as Row[];
+  for (const row of escrowRows) {
+    const seller = row.seller as string;
+    if (row.escrow_status === "released") completedBySeller.set(seller, (completedBySeller.get(seller) ?? 0) + 1);
+    if (row.escrow_status === "disputed") disputedBySeller.set(seller, (disputedBySeller.get(seller) ?? 0) + 1);
+  }
+  const ratingTotals = new Map<string, { sum: number; count: number }>();
+  for (const r of orderRows) {
+    if (r.my_rating == null) continue;
+    const agg = ratingTotals.get(r.seller as string) ?? { sum: 0, count: 0 };
+    agg.sum += r.my_rating as number;
+    agg.count += 1;
+    ratingTotals.set(r.seller as string, agg);
+  }
+  return { ratingTotals, completedBySeller, disputedBySeller };
+}
+
+async function loadSellerStatsMap(): Promise<Map<string, SellerStats>> {
   const db = getDb();
 
   const sellersResult = await db
@@ -391,31 +464,14 @@ async function getSellerStatsMap(): Promise<Map<string, SellerStats>> {
   // Each seller's own profile photo, shown wherever they have no store logo (see sellerPicture.ts).
   const avatars = await avatarsByUserId(db, sellerRows.map((r) => r.user_id as string | null));
 
-  const ordersResult = await db
-    .from("orders")
-    .select("seller, my_rating, reviewed")
-    .eq("reviewed", true);
-  const orderRows = assertNoError(ordersResult, "loading order reviews") as Row[];
-
-  // Separate from the reviewed-order rating above: "Trusted" (see
-  // computeVerificationLevel) needs a real completed-order count, and most
-  // buyers never leave a review, so the rating-based orderCount would
-  // massively undercount it.
-  const escrowResult = await db.from("orders").select("seller, escrow_status").in("escrow_status", ["released", "disputed"]);
-  const escrowRows = assertNoError(escrowResult, "loading order outcomes") as Row[];
-  const completedBySeller = new Map<string, number>();
-  const disputedBySeller = new Map<string, number>();
-  for (const row of escrowRows) {
-    const seller = row.seller as string;
-    if (row.escrow_status === "released") completedBySeller.set(seller, (completedBySeller.get(seller) ?? 0) + 1);
-    if (row.escrow_status === "disputed") disputedBySeller.set(seller, (disputedBySeller.get(seller) ?? 0) + 1);
-  }
-
+  // One row per store from the seller_order_stats view (migration 055) instead of every order;
+  // falls back to reading the orders themselves if the view isn't there.
+  const { ratingTotals, completedBySeller, disputedBySeller } = await sellerOrderOutcomes(db);
   const [baseMap, displayMap] = await Promise.all([
     Promise.resolve(
-      computeSellerStatsMap(
+      computeSellerStatsMapFromTotals(
         sellerRows.map((r) => ({ name: r.name as string, status: r.status as string })),
-        orderRows.map((r) => ({ seller: r.seller as string, my_rating: r.my_rating as number | null }))
+        ratingTotals
       )
     ),
     getStorePlanDisplayMap(),
@@ -856,6 +912,9 @@ export async function createProduct(input: {
     throw new ValidationError(`This listing can't be posted: ${matchedRule.reason}`);
   }
 
+  // "Pay to my account", a bank number or an outside link in a listing: to review, still visible.
+  const offPlatform = offPlatformSignal(`${input.name} ${input.description ?? ""}`);
+
   const db = getDb();
   const id = "p_" + Date.now().toString(36) + (productSeq++).toString(36);
   const images = input.images ?? [];
@@ -868,6 +927,7 @@ export async function createProduct(input: {
       price: Math.round(input.price),
       seller: input.seller,
       seller_id: input.sellerId ?? null,
+      active: true,
       image_url: images[0] ?? null,
       lat: input.lat ?? null,
       lng: input.lng ?? null,
@@ -885,12 +945,18 @@ export async function createProduct(input: {
       shipping_profile_id: input.deliveryOption === "Pickup" ? null : input.shippingProfileId ?? null,
       color: input.color?.trim() || null,
       variation: input.variation?.trim() || null,
-      moderation_status: matchedRule ? "under_review" : "active",
-      moderation_reason: matchedRule ? matchedRule.reason : null,
+      moderation_status: matchedRule || offPlatform ? "under_review" : "active",
+      moderation_reason: matchedRule ? matchedRule.reason : offPlatform,
     })
     .select()
     .single();
   assertNoError(result, "creating product");
+  // Checked again now it's saved: simultaneous creates could each have passed the check above.
+  if (input.sellerId && (await isOverProductLimit(input.sellerId))) {
+    await db.from("products").delete().eq("id", id);
+    await assertCanActivateProduct(input.sellerId); // throws the usual "you've reached the limit"
+    throw new ValidationError("You've reached your plan's listing limit.");
+  }
   await replaceProductImages(db, id, images);
 
   // The "first published product" qualifying action, if a referral is
@@ -977,6 +1043,10 @@ export async function updateProduct(
     }
     if (matchedRule && existing.moderationStatus === "active") {
       moderationEscalation = { status: "under_review", reason: matchedRule.reason };
+    }
+    const offPlatform = offPlatformSignal(`${name} ${description ?? ""}`);
+    if (!moderationEscalation && offPlatform && existing.moderationStatus === "active") {
+      moderationEscalation = { status: "under_review", reason: offPlatform };
     }
   }
 
@@ -3399,6 +3469,9 @@ export type Message = {
   body: string;
   createdAt: string;
   mine: boolean;
+  // Why this message looks like an attempt to take payment off FindIt (lib/scamSignals.ts), or
+  // null. Shown to the person receiving it as a warning; it is still delivered.
+  safetyFlag: string | null;
 };
 
 function rowToPublicUser(row: Row): PublicUser {
@@ -3593,6 +3666,7 @@ export async function listMessages(conversationId: string, viewerId: string): Pr
     body: row.body as string,
     createdAt: row.created_at as string,
     mine: row.sender_id === viewerId,
+    safetyFlag: (row.safety_flag as string | null) ?? null,
   }));
 }
 
@@ -3613,7 +3687,7 @@ export async function sendMessage(
   const id = "msg_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const result = await db
     .from("messages")
-    .insert({ id, conversation_id: conversationId, sender_id: senderId, body: body.trim() })
+    .insert({ id, conversation_id: conversationId, sender_id: senderId, body: body.trim(), safety_flag: offPlatformSignal(body) })
     .select()
     .single();
   const row = assertNoError(result, "sending message") as Row;
@@ -3644,5 +3718,6 @@ export async function sendMessage(
     body: row.body as string,
     createdAt: row.created_at as string,
     mine: true,
+    safetyFlag: (row.safety_flag as string | null) ?? null,
   };
 }

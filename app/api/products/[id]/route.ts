@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkListingImages, flagListingForReview, userIdForSeller } from "@/lib/imageSafety";
 import { getProduct, updateProduct, deleteProduct, isValidProductImageUrl, getSellerIdForUser, getSellerStatusForUser, assertSellerCanTransact, Product, MAX_PRODUCT_IMAGES } from "@/lib/repo";
 import { getSessionUser, User } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
@@ -93,7 +94,24 @@ export async function PATCH(
   }
 
   try {
+    let flagReason: string | null = null;
+    if (body.images !== undefined) {
+      // Photos new to this listing must be the store owner's own uploads (also when an admin edits).
+      const ownerUserId = user!.role === "seller" ? user!.id : await userIdForSeller(product.sellerId);
+      if (ownerUserId) {
+        ({ flagReason } = await checkListingImages({
+          sellerUserId: ownerUserId,
+          sellerId: product.sellerId,
+          images: body.images,
+          alreadyOnListing: product.images,
+        }));
+      }
+    }
     const updated = await updateProduct(params.id, body);
+    if (flagReason && updated) {
+      await flagListingForReview(params.id, flagReason);
+      return NextResponse.json({ product: { ...updated, moderationStatus: "under_review", moderationReason: flagReason } });
+    }
     return NextResponse.json({ product: updated });
   } catch (err) {
     return errorResponse(err, "Couldn't update that listing.");

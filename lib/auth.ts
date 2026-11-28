@@ -253,24 +253,26 @@ export async function becomeSeller(userId: string, businessName: string): Promis
     throw new ValidationError("Admin accounts can't also sell — use a separate account for selling.");
   }
 
+  // One store per name: a copy of an existing store's name is the easiest way to pass yourself
+  // off as that seller. sellers.name_key (migration 054) enforces it in the database too.
+  if (await isBusinessNameTaken(trimmed, userId)) throw new ValidationError(BUSINESS_NAME_TAKEN);
+
   // The verification record comes first: if this insert fails the account
   // keeps its buyer role rather than becoming a seller nobody can review.
   const existingSellerResult = await db.from("sellers").select("id").eq("user_id", userId).maybeSingle();
   const existingSeller = assertNoError(existingSellerResult, "checking seller record") as Row | null;
   const sellerId = "seller_" + userId;
   if (existingSeller) {
-    assertNoError(
-      await db.from("sellers").update({ name: trimmed, status: "pending" }).eq("user_id", userId),
+    assertNoError(nameTakenToValidation(await db.from("sellers").update({ name: trimmed, status: "pending" }).eq("user_id", userId)),
       "updating seller verification record"
     );
   } else {
-    assertNoError(
-      await db.from("sellers").insert({
+    assertNoError(nameTakenToValidation(await db.from("sellers").insert({
         id: sellerId,
         user_id: userId,
         name: trimmed,
         status: "pending",
-      }),
+      })),
       "creating seller verification record"
     );
   }
@@ -294,6 +296,8 @@ export async function becomeSeller(userId: string, businessName: string): Promis
 export async function updateSellerBusinessName(userId: string, newName: string): Promise<User> {
   const trimmed = newName.trim();
   if (!trimmed) throw new ValidationError("Enter a business name.");
+
+  if (await isBusinessNameTaken(trimmed, userId)) throw new ValidationError(BUSINESS_NAME_TAKEN);
 
   const db = getDb();
   const currentResult = await db
@@ -361,7 +365,7 @@ export async function updateSellerBusinessName(userId: string, newName: string):
     }
 
     assertNoError(
-      await db.from("sellers").update({ name: trimmed }).eq("user_id", userId),
+      nameTakenToValidation(await db.from("sellers").update({ name: trimmed }).eq("user_id", userId)),
       "updating seller record"
     );
   }
@@ -377,25 +381,33 @@ export async function updateSellerBusinessName(userId: string, newName: string):
   return rowToUser(row);
 }
 
-// A soft, advisory check only — business_name has no uniqueness constraint
-// (see lib/sellerIdentityMatch.ts's module comment for why: two real
-// sellers legitimately sharing a name is an accepted, already-handled
-// case, not a bug) and this never blocks signup, becoming a seller, or a
-// rename. It exists purely so those three flows can show a "this name's
-// already in use" nudge before submitting, not to enforce anything.
-//
-// excludeUserId lets a seller renaming to the name they already have (or
-// re-submitting their own current name) not get warned about themselves.
+// The unique index on sellers.name_key refusing a name (two people taking it at the same
+// moment) becomes the same friendly message as the check before it.
+function nameTakenToValidation<T extends { error: { code?: string } | null }>(result: T): T {
+  if (result.error?.code === "23505") throw new ValidationError(BUSINESS_NAME_TAKEN);
+  return result;
+}
+
+export const BUSINESS_NAME_TAKEN = "That business name is already used by another store on FindIt. Pick a different one.";
+
+// The form of a store name used to decide whether two names are "the same": lower case, with
+// spaces and ASCII punctuation removed, so "Seph Sential", "seph-sential" and "SephSential"
+// collide. Mirrors the generated column sellers.name_key (migration 054), which has the
+// unique index that actually enforces it.
+export function businessNameKey(name: string): string {
+  return name.toLowerCase().replace(/[\s!-\/:-@\[-`{-~]/g, "");
+}
+
+// Whether another store already uses this name (as businessNameKey compares names). Blocks
+// becoming a seller and renaming (migration 054 closes the race between two at once), and
+// powers the "already in use" hint as you type. excludeUserId lets a seller keep or re-submit
+// their own current name.
 export async function isBusinessNameTaken(name: string, excludeUserId?: string | null): Promise<boolean> {
-  const trimmed = name.trim();
-  if (!trimmed) return false;
+  const key = businessNameKey(name.trim());
+  if (!key) return false;
 
   const db = getDb();
-  // No wildcards — ILIKE with a plain string is an exact, case-insensitive
-  // match, not a substring search. Scoped to sellers.name, the same column
-  // claimStoreSlug derives a store link from and lib/sellerIdentityMatch.ts
-  // treats as the name of record.
-  const result = await db.from("sellers").select("user_id").ilike("name", trimmed);
+  const result = await db.from("sellers").select("user_id").eq("name_key", key);
   const rows = assertNoError(result, "checking business name") as Row[];
   return rows.some((r) => (r.user_id as string) !== excludeUserId);
 }

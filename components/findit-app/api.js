@@ -59,7 +59,8 @@ async function request(url, options) {
 }
 
 export const api = {
-  getProducts: () => request("/api/products").then((d) => d.products),
+  // fresh: skip the CDN's few-second copy (right after a seller changed their own listings).
+  getProducts: (fresh = false) => request(fresh ? `/api/products?fresh=${Date.now()}` : "/api/products").then((d) => d.products),
   createProduct: (payload) =>
     request("/api/products", {
       method: "POST",
@@ -644,11 +645,11 @@ export const api = {
   cancelFindItPro: () => request("/api/me/subscription", { method: "DELETE" }).then((d) => d.subscription),
   getBanks: () => request("/api/payments/banks"),
   getPayoutAccount: () => request("/api/sellers/me/payout-account"),
-  setPayoutAccount: (accountNumber, bankCode) =>
+  setPayoutAccount: (accountNumber, bankCode, password) =>
     request("/api/sellers/me/payout-account", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accountNumber, bankCode }),
+      body: JSON.stringify({ accountNumber, bankCode, password }),
     }),
   getMyVerification: () => request("/api/sellers/me/verification"),
   submitVerification: (fields, photosByKind) => {

@@ -79,10 +79,11 @@ describe("suspendUser", () => {
   });
 });
 
-describe("isBusinessNameTaken — a soft, advisory check only", () => {
+describe("isBusinessNameTaken — one store per name", () => {
   beforeEach(() => {
     fakeDb.reset({
-      sellers: [{ id: "seller_1", user_id: "u_1", name: "Terra Gadgets", status: "approved" }],
+      // name_key is a generated column in the real database (migration 054).
+      sellers: [{ id: "seller_1", user_id: "u_1", name: "Terra Gadgets", name_key: "terragadgets", status: "approved" }],
     });
   });
 
