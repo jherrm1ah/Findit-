@@ -52,10 +52,14 @@ const DEFAULT_CATEGORY_ICON_KEYS = {
   gifts: "Gift",
 };
 
+// Categories whose listings must say their size, until GET /api/categories says otherwise
+// (categories.requires_size, migration 053). The server enforces it either way.
+const DEFAULT_SIZED_CATEGORIES = new Set(["fashion", "shoesbags", "kids", "sports"]);
+
 export const GROUPS = Object.fromEntries(
   Object.entries(CATEGORY_LABELS).map(([key, label]) => [
     key,
-    { label, icon: CATEGORY_ICON_COMPONENTS[DEFAULT_CATEGORY_ICON_KEYS[key]] || Package },
+    { label, icon: CATEGORY_ICON_COMPONENTS[DEFAULT_CATEGORY_ICON_KEYS[key]] || Package, requiresSize: DEFAULT_SIZED_CATEGORIES.has(key) },
   ])
 );
 
@@ -82,7 +86,7 @@ export function categoryGroup(key) {
 
 export function applyCategoryOverrides(categories) {
   for (const c of categories) {
-    GROUPS[c.id] = { label: c.label, icon: CATEGORY_ICON_COMPONENTS[c.iconKey] || Package };
+    GROUPS[c.id] = { label: c.label, icon: CATEGORY_ICON_COMPONENTS[c.iconKey] || Package, requiresSize: Boolean(c.requiresSize) };
   }
 }
 

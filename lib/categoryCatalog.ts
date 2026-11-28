@@ -18,6 +18,8 @@ export type Category = {
   iconKey: string;
   sortOrder: number;
   active: boolean;
+  // A listing in this category must say its size (clothes, shoes, …).
+  requiresSize: boolean;
 };
 
 function rowToCategory(row: Row): Category {
@@ -27,6 +29,7 @@ function rowToCategory(row: Row): Category {
     iconKey: row.icon_key as string,
     sortOrder: row.sort_order as number,
     active: Boolean(row.active),
+    requiresSize: Boolean(row.requires_size),
   };
 }
 
@@ -62,6 +65,18 @@ export async function isValidCategoryKey(key: string): Promise<boolean> {
   if (result.error) throw new Error(`checking category validity: ${result.error.message}`);
   return (result.count ?? 0) > 0;
 }
+
+// Whether a listing in this category has to say its size. An unknown category is false here;
+// isValidCategoryKey is what rejects it.
+export async function categoryRequiresSize(key: string): Promise<boolean> {
+  const db = getDb();
+  const result = await db.from("categories").select("requires_size").eq("id", key).maybeSingle();
+  if (result.error) throw new Error(`checking whether a category needs a size: ${result.error.message}`);
+  return Boolean((result.data as { requires_size?: boolean } | null)?.requires_size);
+}
+
+// The message a seller sees when a sized listing has no size.
+export const SIZE_REQUIRED_MESSAGE = "Add the size before saving (e.g. M, 42, UK 8, 2–3 years, or One size).";
 
 // Pure — unit-testable without a database. Exported so createCategory's
 // "what id would this label produce" rule can be verified directly.
@@ -111,6 +126,7 @@ const CATEGORY_PATCH_COLUMNS: Record<string, string> = {
   iconKey: "icon_key",
   sortOrder: "sort_order",
   active: "active",
+  requiresSize: "requires_size",
 };
 
 // Admin-only. Never lets `id` itself change — a category's id is baked into

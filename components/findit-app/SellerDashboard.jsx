@@ -224,7 +224,10 @@ function ListingForm({ initial, onSave, onCancel, saving, onUploadImage, shippin
     }
   };
 
-  const valid = form.name.trim() && Number(form.price) > 0 && form.condition && form.deliveryOption && pricingFormValid(form);
+  // Clothes, shoes and the like must say their size (categories.requires_size; the server checks too).
+  const needsSize = Boolean(GROUPS[form.category]?.requiresSize);
+  const sizeMissing = needsSize && !form.variation.trim();
+  const valid = form.name.trim() && Number(form.price) > 0 && form.condition && form.deliveryOption && pricingFormValid(form) && !sizeMissing;
 
   return (
     <div className="bg-[#F5F2FC] rounded-xl p-3 mt-2 space-y-2.5">
@@ -386,6 +389,19 @@ function ListingForm({ initial, onSave, onCancel, saving, onUploadImage, shippin
           <input type="number" min={0} inputMode="numeric" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="w-full bg-white border border-[#ECE9F7] rounded-lg px-2.5 py-2 text-[12.5px] outline-none" />
         </Field>
       </div>
+      {needsSize && (
+        <Field label="Size (required)">
+          <input
+            value={form.variation}
+            onChange={(e) => setForm({ ...form, variation: e.target.value })}
+            placeholder="e.g. M, 42, UK 8, 2–3 years, One size"
+            aria-required="true"
+            aria-invalid={sizeMissing}
+            className={`w-full bg-white border rounded-lg px-3 py-2 text-[12.5px] outline-none ${sizeMissing ? "border-[#F59E0B]" : "border-[#ECE9F7]"}`}
+          />
+          <p className="text-[10.5px] text-[#8A8372] mt-1">Several sizes? List them all, e.g. S, M, L.</p>
+        </Field>
+      )}
       <p className="text-[10.5px] font-medium text-[#8A8372] uppercase tracking-wide pt-1">Optional</p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Color">
@@ -395,15 +411,18 @@ function ListingForm({ initial, onSave, onCancel, saving, onUploadImage, shippin
             className="w-full bg-white border border-[#ECE9F7] rounded-lg px-3 py-2 text-[12.5px] outline-none"
           />
         </Field>
-        <Field label="Size / variation">
-          <input
-            value={form.variation}
-            onChange={(e) => setForm({ ...form, variation: e.target.value })}
-            placeholder="only when relevant"
-            className="w-full bg-white border border-[#ECE9F7] rounded-lg px-3 py-2 text-[12.5px] outline-none"
-          />
-        </Field>
+        {!needsSize && (
+          <Field label="Size / variation">
+            <input
+              value={form.variation}
+              onChange={(e) => setForm({ ...form, variation: e.target.value })}
+              placeholder="only when relevant"
+              className="w-full bg-white border border-[#ECE9F7] rounded-lg px-3 py-2 text-[12.5px] outline-none"
+            />
+          </Field>
+        )}
       </div>
+      {sizeMissing && <p className="text-[11px] font-medium text-[#B45309]">Add the size to save this listing.</p>}
       <div className="flex gap-2 pt-1">
         <button
           onClick={() => onSave(form)}

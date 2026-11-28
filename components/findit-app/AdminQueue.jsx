@@ -2026,6 +2026,7 @@ function CategoryEditorCard({ category, onSave }) {
     iconKey: category.iconKey,
     sortOrder: String(category.sortOrder),
     active: category.active,
+    requiresSize: Boolean(category.requiresSize),
   });
   const [saving, setSaving] = useState(false);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
@@ -2038,6 +2039,7 @@ function CategoryEditorCard({ category, onSave }) {
         iconKey: form.iconKey,
         sortOrder: Number(form.sortOrder) || 0,
         active: form.active,
+        requiresSize: form.requiresSize,
       });
     } finally {
       setSaving(false);
@@ -2068,6 +2070,10 @@ function CategoryEditorCard({ category, onSave }) {
       <label className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#514B67] shrink-0">
         <input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} />
         Active
+      </label>
+      <label className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#514B67] shrink-0" title="Listings in this category must say their size">
+        <input type="checkbox" checked={form.requiresSize} onChange={(e) => set("requiresSize", e.target.checked)} />
+        Needs size
       </label>
       <button
         onClick={save}

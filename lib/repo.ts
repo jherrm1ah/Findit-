@@ -15,7 +15,7 @@ import {
   getStorePlanDisplayMap,
 } from "./subscriptions";
 import { computeVerificationLevel, VerificationLevel, VerificationStatus } from "./sellerVerificationLevels";
-import { isValidCategoryKey } from "./categoryCatalog";
+import { isValidCategoryKey, categoryRequiresSize, SIZE_REQUIRED_MESSAGE } from "./categoryCatalog";
 import { sellersToNotifyForNewRequest, type RequestNotifyCandidate } from "./requestMatching";
 import { recordReview } from "./reviews";
 import { listActiveModerationRules, findMatchingModerationRule } from "./moderationRules";
@@ -828,6 +828,10 @@ export async function createProduct(input: {
   if (!(await isValidCategoryKey(input.category))) {
     throw new ValidationError("Unknown category.");
   }
+  // Clothes, shoes and the like can't be listed without a size.
+  if (!input.variation?.trim() && (await categoryRequiresSize(input.category))) {
+    throw new ValidationError(SIZE_REQUIRED_MESSAGE);
+  }
   if (input.shippingProfileId) await assertProfileBelongsTo(input.shippingProfileId, input.sellerId ?? null);
 
   // Backend-enforced, not a frontend nicety: a Free seller at their listing
@@ -942,6 +946,13 @@ export async function updateProduct(
   if (patch.shippingProfileId) await assertProfileBelongsTo(patch.shippingProfileId, existing.sellerId);
   if (patch.category !== undefined && !(await isValidCategoryKey(patch.category))) {
     throw new ValidationError("Unknown category.");
+  }
+  // A sized listing can't lose its size, or move into a sized category without one. Edits that
+  // touch neither (a restock, a price change) leave an older listing alone.
+  if (patch.category !== undefined || patch.variation !== undefined) {
+    const category = patch.category !== undefined ? patch.category : existing.category;
+    const size = patch.variation !== undefined ? patch.variation : existing.variation;
+    if (!size?.trim() && (await categoryRequiresSize(category))) throw new ValidationError(SIZE_REQUIRED_MESSAGE);
   }
 
   // Same fallback-skip as createProduct: only enforced when this listing's
