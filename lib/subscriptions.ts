@@ -688,6 +688,14 @@ export async function assertCanActivateProduct(sellerId: string): Promise<void> 
   }
 }
 
+// Run after a listing is saved: true when the store is now over its plan's limit, i.e. several
+// listings were created at the same moment and each passed assertCanActivateProduct before any
+// of them was saved. The caller removes the one it just added.
+export async function isOverProductLimit(sellerId: string): Promise<boolean> {
+  const { plan, usage } = await getStorePlanOverview(sellerId);
+  return plan.productLimit !== null && usage.activeProducts > plan.productLimit;
+}
+
 // Same pattern as assertCanActivateProduct — real server-side gate, not a
 // hidden button. A seller on Free/Basic (customization_level "none") who
 // PATCHes /api/sellers/me/branding directly gets rejected here, not just

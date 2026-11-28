@@ -53,6 +53,25 @@ export async function POST(req: NextRequest) {
     "checking for an existing account"
   );
 
+  // SMS pumping: bots requesting codes to expensive foreign numbers to run up the SMS bill.
+  // Codes go only to the countries FindIt serves (OTP_ALLOWED_COUNTRY_CODES, default Nigeria),
+  // or to a number that already has an account; and there's a ceiling on codes per hour overall.
+  const allowedCodes = (process.env.OTP_ALLOWED_COUNTRY_CODES || "234").split(",").map((c) => c.trim()).filter(Boolean);
+  if (!existing && !allowedCodes.some((code) => phone.startsWith(`+${code}`))) {
+    return NextResponse.json(
+      { error: "FindIt only sends codes to Nigerian phone numbers for now.", success: false },
+      { status: 400 }
+    );
+  }
+  const globalCap = Number(process.env.OTP_GLOBAL_MAX_PER_HOUR) || 300;
+  const overall = await checkRateLimit("send-otp:all", globalCap, WINDOW_MS);
+  if (!overall.allowed) {
+    return NextResponse.json(
+      { error: "We're getting a lot of requests right now. Try again in a few minutes.", success: false, retryAfter: overall.retryAfterSeconds },
+      { status: 429, headers: { "Retry-After": String(overall.retryAfterSeconds) } }
+    );
+  }
+
   if (purpose === "signup") {
     if (existing) {
       return NextResponse.json(

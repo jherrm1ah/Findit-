@@ -919,10 +919,10 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
     }
   };
 
-  const handleSavePayoutAccount = async (accountNumber, bankCode) => {
+  const handleSavePayoutAccount = async (accountNumber, bankCode, password) => {
     setSavingPayoutAccount(true);
     try {
-      const { accountName } = await api.setPayoutAccount(accountNumber, bankCode);
+      const { accountName } = await api.setPayoutAccount(accountNumber, bankCode, password);
       setPayoutAccount(await api.getPayoutAccount());
       showToast(`Payout account saved — ${accountName}.`);
     } catch (err) {

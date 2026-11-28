@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkListingImages, flagListingForReview } from "@/lib/imageSafety";
 import { listProducts, createProduct, getSellerStatusForUser, assertSellerCanTransact, getSellerIdForUser, isValidProductImageUrl, MAX_PRODUCT_IMAGES } from "@/lib/repo";
 import { getSessionUser } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
@@ -106,6 +107,8 @@ export async function POST(req: NextRequest) {
     // (migration 009) gets recorded on every new listing — see
     // lib/sellerIdentityMatch.ts for why this can't just be guessed later.
     const sellerId = await getSellerIdForUser(user.id);
+    // Only this seller's own uploads; a photo another account uploaded sends it to review.
+    const { flagReason } = await checkListingImages({ sellerUserId: user.id, sellerId, images: body.images ?? [] });
     const product = await createProduct({
       category: body.category,
       name: body.name,
@@ -133,6 +136,10 @@ export async function POST(req: NextRequest) {
       color: body.color ?? null,
       variation: body.variation ?? null,
     });
+    if (flagReason) {
+      await flagListingForReview(product.id, flagReason);
+      return NextResponse.json({ product: { ...product, moderationStatus: "under_review", moderationReason: flagReason } });
+    }
     return NextResponse.json({ product });
   } catch (err) {
     return errorResponse(err, "Couldn't create that listing.");

@@ -258,6 +258,7 @@ export function createFakeSupabase(seed: FakeSupabaseSeed = {}) {
   seedFrom(seed);
 
   const getRows = (table: string) => tables.get(table) ?? [];
+  const rpcHandlers = new Map<string, (args: Record<string, unknown>, rows: (table: string) => Row[]) => unknown>();
   const setRows = (table: string, rows: Row[]) => tables.set(table, rows);
 
   return {
@@ -265,6 +266,16 @@ export function createFakeSupabase(seed: FakeSupabaseSeed = {}) {
     // actually uses on the Supabase client.
     from(table: string) {
       return new FakeQueryBuilder(table, getRows, setRows);
+    },
+    // Database functions: a test registers what one returns with onRpc; unregistered ones
+    // answer with an error, like a function that doesn't exist.
+    async rpc(name: string, args: Record<string, unknown> = {}) {
+      const handler = rpcHandlers.get(name);
+      if (!handler) return { data: null, error: { message: `function ${name} does not exist` } };
+      return { data: handler(args, getRows), error: null };
+    },
+    onRpc(name: string, handler: (args: Record<string, unknown>, rows: (table: string) => Row[]) => unknown) {
+      rpcHandlers.set(name, handler);
     },
     // Test-only helpers — never called by app code, only by test setup/
     // assertions.

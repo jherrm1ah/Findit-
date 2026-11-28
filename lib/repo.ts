@@ -7,8 +7,10 @@ import {
   markTransactionDisputeResolved,
 } from "./transactionRecord";
 import { ValidationError } from "./errors";
+import { offPlatformSignal } from "./scamSignals";
 import {
   assertCanActivateProduct,
+  isOverProductLimit,
   assertCanCustomizeStore,
   assertCanUseStoreTemplate,
   assertCanUseStoreAccent,
@@ -856,6 +858,9 @@ export async function createProduct(input: {
     throw new ValidationError(`This listing can't be posted: ${matchedRule.reason}`);
   }
 
+  // "Pay to my account", a bank number or an outside link in a listing: to review, still visible.
+  const offPlatform = offPlatformSignal(`${input.name} ${input.description ?? ""}`);
+
   const db = getDb();
   const id = "p_" + Date.now().toString(36) + (productSeq++).toString(36);
   const images = input.images ?? [];
@@ -868,6 +873,7 @@ export async function createProduct(input: {
       price: Math.round(input.price),
       seller: input.seller,
       seller_id: input.sellerId ?? null,
+      active: true,
       image_url: images[0] ?? null,
       lat: input.lat ?? null,
       lng: input.lng ?? null,
@@ -885,12 +891,18 @@ export async function createProduct(input: {
       shipping_profile_id: input.deliveryOption === "Pickup" ? null : input.shippingProfileId ?? null,
       color: input.color?.trim() || null,
       variation: input.variation?.trim() || null,
-      moderation_status: matchedRule ? "under_review" : "active",
-      moderation_reason: matchedRule ? matchedRule.reason : null,
+      moderation_status: matchedRule || offPlatform ? "under_review" : "active",
+      moderation_reason: matchedRule ? matchedRule.reason : offPlatform,
     })
     .select()
     .single();
   assertNoError(result, "creating product");
+  // Checked again now it's saved: simultaneous creates could each have passed the check above.
+  if (input.sellerId && (await isOverProductLimit(input.sellerId))) {
+    await db.from("products").delete().eq("id", id);
+    await assertCanActivateProduct(input.sellerId); // throws the usual "you've reached the limit"
+    throw new ValidationError("You've reached your plan's listing limit.");
+  }
   await replaceProductImages(db, id, images);
 
   // The "first published product" qualifying action, if a referral is
@@ -977,6 +989,10 @@ export async function updateProduct(
     }
     if (matchedRule && existing.moderationStatus === "active") {
       moderationEscalation = { status: "under_review", reason: matchedRule.reason };
+    }
+    const offPlatform = offPlatformSignal(`${name} ${description ?? ""}`);
+    if (!moderationEscalation && offPlatform && existing.moderationStatus === "active") {
+      moderationEscalation = { status: "under_review", reason: offPlatform };
     }
   }
 
@@ -3399,6 +3415,9 @@ export type Message = {
   body: string;
   createdAt: string;
   mine: boolean;
+  // Why this message looks like an attempt to take payment off FindIt (lib/scamSignals.ts), or
+  // null. Shown to the person receiving it as a warning; it is still delivered.
+  safetyFlag: string | null;
 };
 
 function rowToPublicUser(row: Row): PublicUser {
@@ -3593,6 +3612,7 @@ export async function listMessages(conversationId: string, viewerId: string): Pr
     body: row.body as string,
     createdAt: row.created_at as string,
     mine: row.sender_id === viewerId,
+    safetyFlag: (row.safety_flag as string | null) ?? null,
   }));
 }
 
@@ -3613,7 +3633,7 @@ export async function sendMessage(
   const id = "msg_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const result = await db
     .from("messages")
-    .insert({ id, conversation_id: conversationId, sender_id: senderId, body: body.trim() })
+    .insert({ id, conversation_id: conversationId, sender_id: senderId, body: body.trim(), safety_flag: offPlatformSignal(body) })
     .select()
     .single();
   const row = assertNoError(result, "sending message") as Row;
@@ -3644,5 +3664,6 @@ export async function sendMessage(
     body: row.body as string,
     createdAt: row.created_at as string,
     mine: true,
+    safetyFlag: (row.safety_flag as string | null) ?? null,
   };
 }

@@ -1,5 +1,7 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 import { ValidationError } from "./repo";
+import { processImage, ProcessedImage } from "./imageSafety";
 
 const BUCKET = "product-images";
 // Verification evidence (product/shop photos submitted for seller trust
@@ -66,25 +68,23 @@ const SIGNATURES: Record<string, (b: Buffer) => boolean> = {
     b.subarray(8, 12).toString("ascii") === "WEBP",
 };
 
-const EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/gif": "gif",
-  "image/webp": "webp",
-};
 
 export function matchesDeclaredImageType(buffer: Buffer, declaredType: string): boolean {
   const check = SIGNATURES[declaredType];
   return check ? check(buffer) : false;
 }
 
+// Returns the public URL plus the re-encoded image's fingerprint (lib/imageSafety.ts), for the
+// caller to record against the uploader.
 export async function uploadProductImage(
   buffer: Buffer,
   declaredType: string
-): Promise<string> {
+): Promise<{ url: string; image: ProcessedImage }> {
   if (!matchesDeclaredImageType(buffer, declaredType)) {
     throw new ValidationError("That file doesn't look like a valid image.");
   }
+  // Decoded and re-encoded: location/camera data and anything hidden in the file are dropped.
+  const image = await processImage(buffer);
 
   const supabase = getSupabase();
   await ensureBucket(supabase, BUCKET, true);
@@ -93,15 +93,15 @@ export async function uploadProductImage(
   // random id plus an extension WE choose from the verified type. This
   // rules out path traversal, dangerous filenames (e.g. a double extension
   // like "photo.jpg.html"), and any filename-based trickery entirely.
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${EXTENSIONS[declaredType]}`;
+  const path = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}.${image.extension}`;
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
-    .upload(path, buffer, { contentType: declaredType, upsert: false });
+    .upload(path, image.buffer, { contentType: image.contentType, upsert: false, cacheControl: "31536000" });
   if (uploadError) throw new Error(uploadError.message);
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  return data.publicUrl;
+  return { url: data.publicUrl, image };
 }
 
 // Same validation as uploadProductImage, but into the PRIVATE evidence
@@ -122,10 +122,12 @@ export async function uploadVerificationEvidence(
   const supabase = getSupabase();
   await ensureBucket(supabase, EVIDENCE_BUCKET, false);
 
-  const path = `${sellerId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${EXTENSIONS[declaredType]}`;
+  // ID documents and shop photos lose their location and camera data the same way.
+  const image = await processImage(buffer);
+  const path = `${sellerId}/${Date.now()}-${crypto.randomBytes(8).toString("hex")}.${image.extension}`;
   const { error: uploadError } = await supabase.storage
     .from(EVIDENCE_BUCKET)
-    .upload(path, buffer, { contentType: declaredType, upsert: false });
+    .upload(path, image.buffer, { contentType: image.contentType, upsert: false });
   if (uploadError) throw new Error(uploadError.message);
   return path;
 }

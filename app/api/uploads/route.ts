@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { uploadProductImage } from "@/lib/storage";
+import { recordImageUpload } from "@/lib/imageSafety";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { errorResponse } from "@/lib/errors";
 
@@ -55,7 +56,10 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer());
     // uploadProductImage verifies the file's actual bytes match file.type
     // (not just the client's say-so) and never uses the original filename.
-    const url = await uploadProductImage(buffer, file.type);
+    const { url, image } = await uploadProductImage(buffer, file.type);
+    // Who uploaded it and its fingerprint, so listings can only use their own seller's photos
+    // and a photo another account already uploaded gets noticed (lib/imageSafety.ts).
+    await recordImageUpload(url, user.id, image);
     return NextResponse.json({ url });
   } catch (err) {
     return errorResponse(err, "Couldn't upload that image.");

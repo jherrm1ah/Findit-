@@ -644,11 +644,11 @@ export const api = {
   cancelFindItPro: () => request("/api/me/subscription", { method: "DELETE" }).then((d) => d.subscription),
   getBanks: () => request("/api/payments/banks"),
   getPayoutAccount: () => request("/api/sellers/me/payout-account"),
-  setPayoutAccount: (accountNumber, bankCode) =>
+  setPayoutAccount: (accountNumber, bankCode, password) =>
     request("/api/sellers/me/payout-account", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accountNumber, bankCode }),
+      body: JSON.stringify({ accountNumber, bankCode, password }),
     }),
   getMyVerification: () => request("/api/sellers/me/verification"),
   submitVerification: (fields, photosByKind) => {

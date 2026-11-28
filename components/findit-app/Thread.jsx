@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Image from "next/image";
-import { ChevronLeft, Send } from "lucide-react";
+import { ChevronLeft, Send, ShieldAlert } from "lucide-react";
 import { IconButton } from "./sharedMotion";
 import { DURATION, EASE, SPRING_SOFT, wiggleIn, press } from "./motion";
 
@@ -127,6 +127,13 @@ export default function Thread({ conversationId, otherParty, messages, onBack, o
               >
                 <p className="text-[13px] leading-relaxed">{m.body}</p>
                 <p className={`text-[10px] mt-1 ${m.mine ? "text-white/70" : "text-[#8A8372]"}`}>{formatTime(m.createdAt)}</p>
+                {/* lib/scamSignals.ts: only the person receiving it sees the warning. */}
+                {!m.mine && m.safetyFlag && (
+                  <p role="note" className="mt-2 flex items-start gap-1.5 rounded-lg bg-[#FEF3C7] px-2 py-1.5 text-[11px] leading-snug text-[#92400E]">
+                    <ShieldAlert size={13} className="mt-[1px] shrink-0" aria-hidden />
+                    <span>Be careful: {m.safetyFlag} Only pay through FindIt. Payments outside FindIt aren&apos;t protected.</span>
+                  </p>
+                )}
               </div>
             </motion.div>
           ))}
