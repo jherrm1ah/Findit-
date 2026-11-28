@@ -3433,9 +3433,16 @@ export async function findUserForSellerId(sellerId: string): Promise<PublicUser 
 // display name — never their phone, password, or anything else private.
 export async function getPublicUser(id: string): Promise<PublicUser | null> {
   const db = getDb();
-  const result = await db.from("users").select("*").eq("id", id).maybeSingle();
+  const [result, storeResult] = await Promise.all([
+    db.from("users").select("*").eq("id", id).maybeSingle(),
+    // A seller's store logo, so a chat with them shows the same picture as their store.
+    db.from("sellers").select("logo_url").eq("user_id", id).not("logo_url", "is", null).limit(1),
+  ]);
   const row = assertNoError(result, "loading user") as Row | null;
-  return row ? rowToPublicUser(row) : null;
+  if (!row) return null;
+  const user = rowToPublicUser(row);
+  const storeLogo = storeResult.error ? null : ((storeResult.data?.[0]?.logo_url as string | null) ?? null);
+  return { ...user, avatarUrl: publicSellerPicture(storeLogo, user.avatarUrl) };
 }
 
 export async function getOrCreateConversation(buyerId: string, sellerId: string): Promise<string> {

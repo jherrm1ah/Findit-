@@ -1664,6 +1664,15 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
     try {
       const conversationId = await api.startConversation(sellerName, sellerId);
       setActiveThread({ id: conversationId, otherParty: { businessName: sellerName, name: sellerName } });
+      // The name shows straight away; the seller's logo (or photo) follows from the
+      // conversation list, which carries their full public details.
+      api
+        .getConversations()
+        .then((list) => {
+          const match = (list || []).find((c) => c.id === conversationId);
+          if (match?.otherParty) setActiveThread((t) => (t?.id === conversationId ? { ...t, otherParty: match.otherParty } : t));
+        })
+        .catch(() => {});
       setThreadLoading(true);
       setProduct(null);
       const messages = await api.getMessages(conversationId);
