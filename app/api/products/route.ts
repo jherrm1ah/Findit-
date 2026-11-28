@@ -8,8 +8,15 @@ import { checkRateLimit } from "@/lib/rateLimit";
 const MAX_LISTINGS = 30;
 const WINDOW_MS = 60 * 60 * 1000;
 
+// The public feed is the same for everyone, so Vercel's CDN may serve it for a few seconds
+// before asking again (and keep serving the last copy while it refreshes). Most app opens then
+// never reach the server or the database. A seller who just changed something asks with
+// ?fresh=… (components/findit-app/api.js), which the CDN treats as a different address.
 export async function GET() {
-  return NextResponse.json({ products: await listProducts() });
+  return NextResponse.json(
+    { products: await listProducts() },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=60" } }
+  );
 }
 
 export async function POST(req: NextRequest) {

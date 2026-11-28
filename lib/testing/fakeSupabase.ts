@@ -257,7 +257,11 @@ export function createFakeSupabase(seed: FakeSupabaseSeed = {}) {
   }
   seedFrom(seed);
 
-  const getRows = (table: string) => tables.get(table) ?? [];
+  const getRows = (table: string): Row[] => {
+    // Views, computed from the tables the same way their migrations define them.
+    if (table === "seller_order_stats") return sellerOrderStatsView(tables.get("orders") ?? []);
+    return tables.get(table) ?? [];
+  };
   const rpcHandlers = new Map<string, (args: Record<string, unknown>, rows: (table: string) => Row[]) => unknown>();
   const setRows = (table: string, rows: Row[]) => tables.set(table, rows);
 
@@ -289,3 +293,20 @@ export function createFakeSupabase(seed: FakeSupabaseSeed = {}) {
 }
 
 export type FakeSupabase = ReturnType<typeof createFakeSupabase>;
+
+// supabase/migrations/055_seller_order_stats.sql
+function sellerOrderStatsView(orders: Row[]): Row[] {
+  const bySeller = new Map<string, Row>();
+  for (const o of orders) {
+    const seller = o.seller as string;
+    const row = bySeller.get(seller) ?? { seller, rating_sum: 0, rating_count: 0, completed_count: 0, disputed_count: 0 };
+    if (o.reviewed && o.my_rating != null) {
+      row.rating_sum = (row.rating_sum as number) + (o.my_rating as number);
+      row.rating_count = (row.rating_count as number) + 1;
+    }
+    if (o.escrow_status === "released") row.completed_count = (row.completed_count as number) + 1;
+    if (o.escrow_status === "disputed") row.disputed_count = (row.disputed_count as number) + 1;
+    bySeller.set(seller, row);
+  }
+  return [...bySeller.values()];
+}

@@ -72,7 +72,9 @@ const nextConfig = {
         // exact same class of leak at a layer the app-level fixes can't
         // reach. no-store is unconditional and explicit, so it doesn't
         // depend on getting a per-route allowlist right.
-        source: "/api/:path*",
+        // Except the public product feed (exactly /api/products), which is the same for every
+        // visitor and sets its own short CDN cache (app/api/products/route.ts).
+        source: "/api/:path((?!products$).*)",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {

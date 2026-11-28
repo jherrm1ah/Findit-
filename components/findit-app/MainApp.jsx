@@ -830,7 +830,7 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
     // The rename is propagated server-side to every product/order/offer row
     // that carried the old name — refetch so this seller's own dashboard
     // doesn't keep filtering by the stale name still cached client-side.
-    api.getProducts().then(setProducts).catch(() => {});
+    api.getProducts(true).then(setProducts).catch(() => {});
     api.getOrders().then(setOrders).catch(() => {});
   };
 
@@ -855,7 +855,7 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
         setStorePlan(await api.getMyStorePlan());
         // A downgrade may have just deactivated some of this seller's own
         // listings to fit the new limit — refresh so the dashboard reflects it.
-        api.getProducts().then(setProducts).catch(() => {});
+        api.getProducts(true).then(setProducts).catch(() => {});
         showToast(
           result.subscription.status === "trialing"
             ? "Your trial has started — enjoy the upgrade."
@@ -886,7 +886,7 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
       // Every one of this seller's own listings carries these fields too
       // (see rowToProduct in lib/repo.ts) — refresh so their own storefront
       // preview and the public one both show the change immediately.
-      api.getProducts().then(setProducts).catch(() => {});
+      api.getProducts(true).then(setProducts).catch(() => {});
       showToast(
         storeTemplate !== undefined ? "Storefront template updated." : storeAccent !== undefined ? "Storefront color updated." : "Store branding updated."
       );
