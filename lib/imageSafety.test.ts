@@ -35,6 +35,12 @@ describe("processImage — every upload is re-encoded", () => {
     expect([small.width, small.height]).toEqual([640, 480]);
   });
 
+  // 15s, not the default 5s: generating the bomb itself (a 20000×20000 PNG at
+  // max compression) is the slow part here, not the refusal it's testing —
+  // and that generation alone was already taking ~5s on a loaded CI runner
+  // (observed in CI: timed out consistently, yet passes in well under 1s
+  // locally), tipping this test over the default timeout through no fault of
+  // processImage's own logic.
   it("refuses a decompression bomb before decoding it", async () => {
     // 20000 × 20000 of one colour compresses to a tiny PNG but would be 1.6 GB decoded.
     const bomb = await sharp({ create: { width: 20000, height: 20000, channels: 3, background: "#fff" }, limitInputPixels: false })
@@ -42,7 +48,7 @@ describe("processImage — every upload is re-encoded", () => {
       .toBuffer();
     expect(bomb.length).toBeLessThan(5 * 1024 * 1024); // gets past the 5 MB size limit
     await expect(processImage(bomb)).rejects.toThrow(/too large|valid image/i);
-  });
+  }, 15000);
 
   it("refuses an HTML page wearing a JPEG header (passes the magic-byte check)", async () => {
     const polyglot = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("<html><script>alert(document.cookie)</script></html>")]);

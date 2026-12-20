@@ -36,3 +36,18 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(124, 58, 237, 0.45);
 }
+
+/* The shared text-input look used across Login.jsx, AccountDetails.jsx,
+   RequestForm.jsx, AdminLogin.jsx and AdminQueue.jsx via `className="input"`
+   — this rule never existed, so every one of those fields was rendering as
+   an unstyled native input/select/textarea with no border, padding, or
+   focus color. Matches SellerOnboarding.jsx's own `inputCls()` helper,
+   which is the one place this styling was actually being generated. */
+@layer components {
+  .input {
+    @apply w-full bg-white border border-[#ECE9F7] rounded-xl px-3 py-2.5 text-[13px] outline-none;
+  }
+  .input:focus {
+    @apply border-[#7C3AED];
+  }
+}
