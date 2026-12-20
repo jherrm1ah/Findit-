@@ -7,13 +7,15 @@ name: Play Store bundle
 #   FINDIT_UPLOAD_KEY_ALIAS      the key alias
 #   FINDIT_UPLOAD_KEY_PASSWORD   the key password
 # See docs/PLAY_STORE.md. The keystore only exists on the runner for this job and is deleted after.
-# The bundle is kept as a workflow artifact for 14 days (not on a branch or release). It holds no
-# secrets: the key stays in the secrets and only its signature is in the bundle.
+# The bundle is also published to a "playstore-v<version>" GitHub Release — same reasoning as
+# android.yml's own release step: a workflow artifact needs a signed-in collaborator and expires in
+# 14 days, where a Release is a plain downloadable link that lasts. It holds no secrets: the key
+# stays in the secrets and only its signature is in the bundle.
 on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write # to publish the bundle to a GitHub Release
 
 jobs:
   aab:
@@ -115,3 +117,17 @@ jobs:
           name: FindIt-play-bundle
           path: out/
           retention-days: 14
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NAME=$(sed -n 's/^VERSION_NAME=//p' android/version.properties)
+          TAG="playstore-v$NAME"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/FindIt.aab out/BUILD-INFO.txt --clobber
+          else
+            gh release create "$TAG" out/FindIt.aab out/BUILD-INFO.txt --target "$GITHUB_SHA" \
+              --title "FindIt Play Store bundle $NAME" \
+              --notes "FindIt.aab, signed with the real upload key — upload this to Google Play Console. Build details are in BUILD-INFO.txt."
+          fi
