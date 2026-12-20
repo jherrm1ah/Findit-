@@ -9,6 +9,7 @@ import { api } from "./api";
 import { naira } from "./data";
 import { SELLER_TYPES } from "@/lib/sellerVerificationLevels";
 import { ADMIN_ROLES, hasAdminPermission } from "@/lib/adminRolesLevels";
+import { normalizeE164 } from "@/lib/phone";
 import { SPRING_BOUNCY, wiggleIn } from "./motion";
 
 // AdminQueue is an admin tool (Group B) — entrances and icon pop get a
@@ -451,6 +452,25 @@ function SellerIdentityMigration({ onCheckStatus, onPreview, onApply, showToast 
   );
 }
 
+// Link-evidence rows (kind "social_link"/"business_page") store whatever
+// free text a seller typed — SellerOnboarding never required a real URL, so
+// this is frequently a bare phone number ("07057179723") or an @handle
+// ("@seph_sential") rather than something an <a href> can open. Used as-is,
+// tapping it navigates within this same app to that nonsense relative path
+// instead of opening WhatsApp/Instagram, which an admin sees as FindIt's
+// own "you're offline" screen rather than the evidence they tapped for.
+function evidenceHref(ev) {
+  const value = (ev.textValue || "").trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+
+  const label = `${ev.note || ""} ${ev.kind || ""}`.toLowerCase();
+  if (label.includes("whatsapp")) return `https://wa.me/${normalizeE164(value).replace("+", "")}`;
+  if (label.includes("instagram")) return `https://instagram.com/${value.replace(/^@/, "")}`;
+  // Anything else missing a scheme is most likely a bare domain.
+  return `https://${value}`;
+}
+
 // The richer trust-verification queue — separate from the basic pending/
 // approved/rejected account gate above (that one controls whether a seller
 // can transact at all; this one drives the public New/Verified/Trusted
@@ -573,7 +593,7 @@ function VerificationSubmissions({ submissions, failed, onRetry, onReview, showT
                   ) : (
                     <a
                       key={i}
-                      href={ev.textValue}
+                      href={evidenceHref(ev)}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => markEvidenceViewed(sellerId, i)}
