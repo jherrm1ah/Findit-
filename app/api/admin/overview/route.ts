@@ -22,28 +22,39 @@ export async function GET(req: NextRequest) {
 
   try {
     const overview: Record<string, unknown> = {};
+    // Every section below is an independent set of queries with nothing to
+    // wait on from the others, so they're kicked off together instead of one
+    // after another — a super_admin (who passes every `can()` check) used to
+    // pay the full round-trip latency of all five in sequence.
+    const tasks: Promise<void>[] = [];
 
     if (can("users") || can("support")) {
-      overview.users = await getUserCounts();
+      tasks.push(getUserCounts().then((v) => void (overview.users = v)));
     }
     if (can("sellers") || can("moderation")) {
-      overview.sellers = await getSellerStatusCounts();
+      tasks.push(getSellerStatusCounts().then((v) => void (overview.sellers = v)));
     }
     if (can("verification")) {
-      overview.verification = await getVerificationQueueCounts();
+      tasks.push(getVerificationQueueCounts().then((v) => void (overview.verification = v)));
     }
     if (can("moderation")) {
-      const [openDisputes, flaggedProducts, reportedProducts] = await Promise.all([
-        countDisputedOrders(),
-        countFlaggedProducts(),
-        countOpenProductReports(),
-      ]);
-      overview.moderation = { openDisputes, flaggedProducts, reportedProducts };
+      tasks.push(
+        Promise.all([countDisputedOrders(), countFlaggedProducts(), countOpenProductReports()]).then(
+          ([openDisputes, flaggedProducts, reportedProducts]) => {
+            overview.moderation = { openDisputes, flaggedProducts, reportedProducts };
+          }
+        )
+      );
     }
     if (can("finance")) {
-      const [counts, revenue] = await Promise.all([getSubscriptionOverviewCounts(), getRevenueOverview()]);
-      overview.finance = { ...counts, ...revenue };
+      tasks.push(
+        Promise.all([getSubscriptionOverviewCounts(), getRevenueOverview()]).then(([counts, revenue]) => {
+          overview.finance = { ...counts, ...revenue };
+        })
+      );
     }
+
+    await Promise.all(tasks);
 
     return NextResponse.json({ overview });
   } catch (err) {

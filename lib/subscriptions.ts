@@ -1225,9 +1225,11 @@ export async function getRevenueOverview(): Promise<{
   expirations30d: number;
 }> {
   const db = getDb();
-  const [activeResult, plans] = await Promise.all([
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const [activeResult, plans, eventsResult] = await Promise.all([
     db.from("subscriptions").select("plan_id, billing_period").in("status", ["active", "trialing"]),
     listAllPlansForAdmin(),
+    db.from("subscription_events").select("type, detail").in("type", ["cancelled", "expired"]).gte("created_at", since),
   ]);
   const activeSubs = assertNoError(activeResult, "loading active subscriptions for revenue") as Row[];
   const planById = new Map(plans.map((p) => [p.id, p]));
@@ -1239,12 +1241,6 @@ export async function getRevenueOverview(): Promise<{
     mrr += normalizedMonthlyRevenue(plan, row.billing_period as BillingPeriod);
   }
 
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const eventsResult = await db
-    .from("subscription_events")
-    .select("type, detail")
-    .in("type", ["cancelled", "expired"])
-    .gte("created_at", since);
   const events = assertNoError(eventsResult, "loading churn events") as Row[];
 
   let cancellations30d = 0;
