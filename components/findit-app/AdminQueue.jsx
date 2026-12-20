@@ -1463,7 +1463,7 @@ function TransactionLookup({ onLookup, onCorrect, showToast }) {
             <div className="space-y-1">
               {record.events.map((e, i) => (
                 <p key={i} className="text-[11px] text-[#514B67]">
-                  {e.eventType} \u00b7 {e.actorType} \u00b7 {new Date(e.createdAt).toLocaleString("en-NG")}
+                  {e.eventType} · {e.actorType} · {new Date(e.createdAt).toLocaleString("en-NG")}
                   {e.reason ? ` \u2014 ${e.reason}` : ""}
                 </p>
               ))}
@@ -1553,7 +1553,7 @@ function GrantPlan({ onLoadPlans, onGrant, showToast }) {
           {plans.length === 0 && <option value="">No paid plans available</option>}
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} \u00b7 {naira(p.priceMonthly)}/mo {p.kind === "platform" ? "(FindIt Pro)" : "(Store)"}
+              {p.name} · {naira(p.priceMonthly)}/mo {p.kind === "platform" ? "(FindIt Pro)" : "(Store)"}
             </option>
           ))}
         </select>
