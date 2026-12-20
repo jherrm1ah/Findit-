@@ -12,6 +12,26 @@ export type SetupStep = {
   action: { label: string; to?: string; tab?: string; addListing?: boolean } | null;
 };
 
+// The "Add your bank account" setup step above is a passive, dismissible
+// checklist item — easy to miss, since nothing stops a seller from posting
+// a listing (deliberately: payout setup isn't a hard gate on selling) or
+// getting a real sale before they've added one. A paid order with nowhere
+// to pay out to doesn't lose the money (lib/payments.ts falls back to an
+// admin settling it manually), but it does sit there needing someone to
+// notice — so once a seller actually HAS a paid order and still hasn't
+// added payout details, that's worth a harder-to-miss prompt than a line
+// item in a checklist.
+export function needsUrgentPayoutPrompt({
+  payoutAccount,
+  myOrders,
+}: {
+  payoutAccount?: { hasAccount?: boolean } | null;
+  myOrders?: { paymentStatus?: string }[];
+}): boolean {
+  if (payoutAccount?.hasAccount) return false;
+  return (myOrders ?? []).some((o) => o.paymentStatus === "paid");
+}
+
 export function setupSteps({
   hasDefaultShippingProfile = false,
   user,

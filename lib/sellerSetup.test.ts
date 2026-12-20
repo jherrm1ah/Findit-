@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { setupSteps } from "./sellerSetup";
+import { setupSteps, needsUrgentPayoutPrompt } from "./sellerSetup";
 
 const fresh = { user: { avatarUrl: null }, storeBranding: null, verification: { status: "incomplete" }, myListings: [], payoutAccount: { hasAccount: false }, myOrders: [] };
 const done = (steps: ReturnType<typeof setupSteps>) => steps.filter((s) => s.done).map((s) => s.key);
@@ -45,5 +45,36 @@ describe("seller setup steps", () => {
     expect(actions.listing).toMatchObject({ tab: "listings", addListing: true });
     expect(actions.payout).toMatchObject({ tab: "store" });
     expect(actions.sale).toMatchObject({ tab: "requests" });
+  });
+});
+
+describe("needsUrgentPayoutPrompt", () => {
+  it("is false for a new seller with no orders yet", () => {
+    expect(needsUrgentPayoutPrompt({ payoutAccount: { hasAccount: false }, myOrders: [] })).toBe(false);
+  });
+
+  it("is false once a payout account is on file, paid order or not", () => {
+    expect(
+      needsUrgentPayoutPrompt({ payoutAccount: { hasAccount: true }, myOrders: [{ paymentStatus: "paid" }] })
+    ).toBe(false);
+  });
+
+  it("is false for an order that's merely pending, not yet paid", () => {
+    expect(
+      needsUrgentPayoutPrompt({ payoutAccount: { hasAccount: false }, myOrders: [{ paymentStatus: "pending" }] })
+    ).toBe(false);
+  });
+
+  it("is true once there's a real paid order and still no payout account", () => {
+    expect(
+      needsUrgentPayoutPrompt({
+        payoutAccount: { hasAccount: false },
+        myOrders: [{ paymentStatus: "pending" }, { paymentStatus: "paid" }],
+      })
+    ).toBe(true);
+  });
+
+  it("treats a missing payoutAccount the same as hasAccount: false", () => {
+    expect(needsUrgentPayoutPrompt({ payoutAccount: null, myOrders: [{ paymentStatus: "paid" }] })).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ import { MAX_PRODUCT_DESCRIPTION_LENGTH } from "@/lib/productLimits";
 import { useEffect, useMemo, useState } from "react";
 import NextImage from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle2, Truck, Send, LayoutDashboard, Package, ArrowRight, Plus, Pencil, Trash2, Image as ImageIcon, MapPin, Clock, MessageCircle, Crown, EyeOff, Palette, Lock, BarChart3, TrendingUp, ShieldCheck, ShieldAlert, Landmark, Link2 as LinkIcon, Star, X, Sparkles, Store, Copy, Check, LayoutTemplate, Megaphone } from "lucide-react";
+import { CheckCircle2, Truck, Send, LayoutDashboard, Package, ArrowRight, Plus, Pencil, Trash2, Image as ImageIcon, MapPin, Clock, MessageCircle, Crown, EyeOff, Palette, Lock, BarChart3, TrendingUp, ShieldCheck, ShieldAlert, AlertTriangle, Landmark, Link2 as LinkIcon, Star, X, Sparkles, Store, Copy, Check, LayoutTemplate, Megaphone } from "lucide-react";
 import { naira, SELLER_STEPS, GROUPS } from "./data";
 import { Pill, Field } from "./shared";
 import { api } from "./api";
@@ -14,6 +14,7 @@ import { applyProPurchaseDiscount } from "@/lib/proPricing";
 import { DURATION, EASE, STAGGER_CONTAINER, SPRING_BOUNCY, press } from "./motion";
 import DeliveryDetails from "./DeliveryDetails";
 import SetupGuide, { setupSteps } from "./SetupGuide";
+import { needsUrgentPayoutPrompt } from "@/lib/sellerSetup";
 import PushPrompt from "./PushPrompt";
 import SellerMenu, { SellerMenuBar, currentLabel } from "./SellerMenu";
 import SellerCustomers from "./SellerCustomers";
@@ -1733,6 +1734,25 @@ export default function SellerDashboard({
       {activeTab === "overview" && (
       <>
       <PushPrompt forSeller showToast={showToast} />
+      {needsUrgentPayoutPrompt({ payoutAccount, myOrders }) && (
+        <div className="flex items-start gap-3 bg-[#FDF0F4] rounded-2xl p-4 mb-4">
+          <AlertTriangle size={18} className="text-[#E64980] shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-[#1E1B4B] mb-1">You have a paid order, but no bank account on file</p>
+            <p className="text-[12px] text-[#514B67] leading-relaxed mb-3">
+              FindIt is holding that payment until you add where it should go. Add your bank account now so it pays
+              out automatically instead of needing an admin to send it to you by hand.
+            </p>
+            <button
+              onClick={() => navigate({ tab: "store" })}
+              className="text-[12px] font-semibold text-white px-4 py-2 rounded-full"
+              style={{ background: "#E64980" }}
+            >
+              Add bank account
+            </button>
+          </div>
+        </div>
+      )}
       <SetupGuide
         sellerKey={mySellerId ?? user.id}
         steps={setupSteps({ user, storeBranding, verification, myListings, payoutAccount, myOrders, hasDefaultShippingProfile: Boolean(defaultShippingProfile) })}
