@@ -73,6 +73,7 @@ export default function SellerProfile({ profile, loading, error, onBack, onOpenP
   const logoUrl = profile?.logoUrl ?? null;
   const bannerUrl = profile?.bannerUrl ?? null;
   const location = profile?.location ?? null;
+  const specialty = profile?.category ? categoryGroup(profile.category).label : null;
   const memberSince = profile?.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-NG", { month: "short", year: "numeric" })
     : null;
@@ -168,6 +169,7 @@ export default function SellerProfile({ profile, loading, error, onBack, onOpenP
                 <span className="flex items-center gap-0.5 text-[11px] text-[#7C3AED] font-medium"><MapPin size={10} /> {formatDistanceKm(km)}</span>
               )}
               <VerificationBadge level={verificationLevel} />
+              {specialty && <Pill tone="stone">{specialty}</Pill>}
             </div>
             {(location || memberSince) && (
               <div className="flex items-center gap-2 flex-wrap mt-1.5">

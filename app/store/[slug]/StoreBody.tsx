@@ -68,7 +68,15 @@ function MessageSellerLink({
   );
 }
 
-function BadgeRow({ profile, accent }: { profile: PublicSellerProfile; accent: StoreAccent }) {
+function BadgeRow({
+  profile,
+  accent,
+  categoryLabels,
+}: {
+  profile: PublicSellerProfile;
+  accent: StoreAccent;
+  categoryLabels: Record<string, string>;
+}) {
   return (
     <div className="flex items-center gap-2 flex-wrap text-[11.5px]">
       <span
@@ -81,7 +89,9 @@ function BadgeRow({ profile, accent }: { profile: PublicSellerProfile; accent: S
         {LEVEL_LABEL[profile.verificationLevel] ?? "New seller"}
       </span>
       {profile.category && (
-        <span className="px-2.5 py-1 rounded-full bg-white border border-[#ECE9F7] text-[#514B67]">{profile.category}</span>
+        <span className="px-2.5 py-1 rounded-full bg-white border border-[#ECE9F7] text-[#514B67]">
+          {categoryLabels[profile.category] ?? profile.category}
+        </span>
       )}
       {profile.location && (
         <span className="px-2.5 py-1 rounded-full bg-white border border-[#ECE9F7] text-[#514B67]">{profile.location}</span>
@@ -231,7 +241,7 @@ function ClassicLayout({ profile, categoryLabels }: LayoutProps) {
         </header>
 
         <div className="mb-4">
-          <BadgeRow profile={profile} accent={accent} />
+          <BadgeRow profile={profile} accent={accent} categoryLabels={categoryLabels} />
         </div>
 
         {profile.description && (
@@ -263,7 +273,7 @@ function ClassicLayout({ profile, categoryLabels }: LayoutProps) {
           <EscrowBanner profile={profile} accent={accent} />
         </div>
 
-        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} accent={accent} />
+        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} specialty={profile.category} accent={accent} />
 
         <ReviewsSection profile={profile} accent={accent} />
         <StoreFooter accent={accent} />
@@ -322,7 +332,7 @@ function CompactLayout({ profile, categoryLabels }: LayoutProps) {
         </header>
 
         <div className="mb-3">
-          <BadgeRow profile={profile} accent={accent} />
+          <BadgeRow profile={profile} accent={accent} categoryLabels={categoryLabels} />
         </div>
 
         {profile.description && (
@@ -353,7 +363,7 @@ function CompactLayout({ profile, categoryLabels }: LayoutProps) {
             (density, see StoreListings.jsx) is what actually delivers that
             for this one: stacked rows read faster than a photo grid when
             the whole point is getting to a decision quickly. */}
-        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} density="list" accent={accent} />
+        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} specialty={profile.category} density="list" accent={accent} />
 
         <ReviewsSection profile={profile} accent={accent} />
         <StoreFooter accent={accent} />
@@ -403,7 +413,7 @@ function GalleryLayout({ profile, categoryLabels }: LayoutProps) {
       </header>
 
       <div className="flex items-center gap-2 flex-wrap mb-5 text-[11.5px]">
-        <BadgeRow profile={profile} accent={accent} />
+        <BadgeRow profile={profile} accent={accent} categoryLabels={categoryLabels} />
         <span className="text-[#6B6483]">
           <b className="text-[#1E1B4B]">{profile.completedOrderCount}</b> completed order
           {profile.completedOrderCount === 1 ? "" : "s"}
@@ -414,7 +424,7 @@ function GalleryLayout({ profile, categoryLabels }: LayoutProps) {
         <p className="text-[13px] text-[#514B67] leading-relaxed mb-5 max-w-prose">{profile.description}</p>
       )}
 
-      <StoreListings listings={profile.listings} categoryLabels={categoryLabels} density="spacious" accent={accent} />
+      <StoreListings listings={profile.listings} categoryLabels={categoryLabels} specialty={profile.category} density="spacious" accent={accent} />
 
       <div className="mt-7">
         <EscrowBanner profile={profile} accent={accent} compact />
@@ -488,7 +498,7 @@ function ShowcaseLayout({ profile, categoryLabels }: LayoutProps) {
         </div>
 
         <div className="mb-5">
-          <BadgeRow profile={profile} accent={accent} />
+          <BadgeRow profile={profile} accent={accent} categoryLabels={categoryLabels} />
         </div>
 
         {profile.description && (
@@ -521,7 +531,7 @@ function ShowcaseLayout({ profile, categoryLabels }: LayoutProps) {
           <EscrowBanner profile={profile} accent={accent} />
         </div>
 
-        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} density="spacious" accent={accent} />
+        <StoreListings listings={profile.listings} categoryLabels={categoryLabels} specialty={profile.category} density="spacious" accent={accent} />
 
         <ReviewsSection profile={profile} accent={accent} />
         <StoreFooter accent={accent} />
