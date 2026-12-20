@@ -5,6 +5,7 @@ import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, X, Star, MapPin, BadgeCheck, ShieldCheck, Crown } from "lucide-react";
 import { api } from "./api";
+import { categoryGroup } from "./data";
 import { VERIFICATION_LEVEL_COPY } from "@/lib/sellerVerificationLevels";
 import { DURATION, EASE, SPRING_BOUNCY } from "./motion";
 
@@ -174,7 +175,7 @@ export default function SellerDirectory({ onViewSeller, initialQuery }) {
                   </div>
                   {(s.category || s.location) && (
                     <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[10.5px] text-[#8A8372]">
-                      {s.category && <span>{s.category}</span>}
+                      {s.category && <span>{categoryGroup(s.category).label}</span>}
                       {s.location && (
                         <span className="flex items-center gap-0.5">
                           <MapPin size={9} /> {s.location}

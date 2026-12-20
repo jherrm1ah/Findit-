@@ -99,12 +99,24 @@ function ListRow({ product, accent }) {
   );
 }
 
-export default function StoreListings({ listings, categoryLabels, density = "cozy", accent = DEFAULT_ACCENT }) {
+export default function StoreListings({
+  listings,
+  categoryLabels,
+  specialty = /** @type {string | null} */ (null),
+  density = "cozy",
+  accent = DEFAULT_ACCENT,
+}) {
   const spacious = density === "spacious";
   const list = density === "list";
   const accentGradient = `linear-gradient(135deg,${accent.from},${accent.to})`;
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
+  // Opens pre-filtered to the seller's own specialty category — set once at
+  // onboarding (lib/repo.ts's `sellers.category`), not a hard restriction on
+  // what they can list — but only when they actually have something in it;
+  // otherwise a buyer's first tap would land on an empty "no listings" state.
+  const [category, setCategory] = useState(() =>
+    specialty && listings.some((p) => p.category === specialty) ? specialty : "all"
+  );
 
   const categories = useMemo(() => {
     const seen = new Map();
