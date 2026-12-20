@@ -30,6 +30,26 @@
 <script>
   // Take down the app's launch screen so this page is visible.
   try { window.Capacitor && Capacitor.Plugins.SplashScreen && Capacitor.Plugins.SplashScreen.hide(); } catch (e) {}
+
+  // Most of the time this screen appears for a brief signal drop, not a
+  // real outage — so retry quietly in the background instead of making
+  // the person tap "Try again" themselves once their connection is back.
+  // navigator.onLine only reflects the OS network interface (it can say
+  // "online" while Wi-Fi has no real internet behind it), so this polls a
+  // real request on a timer as well as listening for the 'online' event.
+  (function () {
+    var target = 'https://www.shopwithfindit.com';
+    var checking = false;
+    function probe() {
+      if (checking) return;
+      checking = true;
+      fetch(target, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
+        .then(function () { window.location.href = target; })
+        .catch(function () { checking = false; });
+    }
+    window.addEventListener('online', probe);
+    setInterval(probe, 4000);
+  })();
 </script>
 </body>
 </html>
