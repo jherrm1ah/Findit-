@@ -418,10 +418,12 @@ type OrderOutcomes = {
   disputedBySeller: Map<string, number>;
 };
 
-async function sellerOrderOutcomes(db: ReturnType<typeof getDb>): Promise<OrderOutcomes> {
+async function sellerOrderOutcomes(db: ReturnType<typeof getDb>, onlySellers?: string[]): Promise<OrderOutcomes> {
   const completedBySeller = new Map<string, number>();
   const disputedBySeller = new Map<string, number>();
-  const viewResult = await db.from("seller_order_stats").select("seller, rating_sum, rating_count, completed_count, disputed_count");
+  let viewQuery = db.from("seller_order_stats").select("seller, rating_sum, rating_count, completed_count, disputed_count");
+  if (onlySellers) viewQuery = viewQuery.in("seller", onlySellers);
+  const viewResult = await viewQuery;
   if (!viewResult.error && Array.isArray(viewResult.data)) {
     const ratingTotals = new Map<string, { sum: number; count: number }>();
     for (const r of viewResult.data as Row[]) {
@@ -434,10 +436,12 @@ async function sellerOrderOutcomes(db: ReturnType<typeof getDb>): Promise<OrderO
     return { ratingTotals, completedBySeller, disputedBySeller };
   }
 
-  const ordersResult = await db.from("orders").select("seller, my_rating, reviewed").eq("reviewed", true);
-  const orderRows = assertNoError(ordersResult, "loading order reviews") as Row[];
-  const escrowResult = await db.from("orders").select("seller, escrow_status").in("escrow_status", ["released", "disputed"]);
-  const escrowRows = assertNoError(escrowResult, "loading order outcomes") as Row[];
+  let orderQuery = db.from("orders").select("seller, my_rating, reviewed").eq("reviewed", true);
+  if (onlySellers) orderQuery = orderQuery.in("seller", onlySellers);
+  const orderRows = assertNoError(await orderQuery, "loading order reviews") as Row[];
+  let escrowQuery = db.from("orders").select("seller, escrow_status").in("escrow_status", ["released", "disputed"]);
+  if (onlySellers) escrowQuery = escrowQuery.in("seller", onlySellers);
+  const escrowRows = assertNoError(await escrowQuery, "loading order outcomes") as Row[];
   for (const row of escrowRows) {
     const seller = row.seller as string;
     if (row.escrow_status === "released") completedBySeller.set(seller, (completedBySeller.get(seller) ?? 0) + 1);
@@ -454,19 +458,20 @@ async function sellerOrderOutcomes(db: ReturnType<typeof getDb>): Promise<OrderO
   return { ratingTotals, completedBySeller, disputedBySeller };
 }
 
-async function loadSellerStatsMap(): Promise<Map<string, SellerStats>> {
+async function loadSellerStatsMap(onlySellers?: string[]): Promise<Map<string, SellerStats>> {
   const db = getDb();
 
-  const sellersResult = await db
+  let sellersQuery = db
     .from("sellers")
     .select("id, user_id, name, status, logo_url, banner_url, verification_status, public_state, public_city, public_area, created_at");
-  const sellerRows = assertNoError(sellersResult, "loading sellers") as Row[];
+  if (onlySellers) sellersQuery = sellersQuery.in("name", onlySellers);
+  const sellerRows = assertNoError(await sellersQuery, "loading sellers") as Row[];
   // Each seller's own profile photo, shown wherever they have no store logo (see sellerPicture.ts).
   const avatars = await avatarsByUserId(db, sellerRows.map((r) => r.user_id as string | null));
 
   // One row per store from the seller_order_stats view (migration 055) instead of every order;
   // falls back to reading the orders themselves if the view isn't there.
-  const { ratingTotals, completedBySeller, disputedBySeller } = await sellerOrderOutcomes(db);
+  const { ratingTotals, completedBySeller, disputedBySeller } = await sellerOrderOutcomes(db, onlySellers);
   const [baseMap, displayMap] = await Promise.all([
     Promise.resolve(
       computeSellerStatsMapFromTotals(
@@ -533,6 +538,22 @@ const DEFAULT_SELLER_STATS: SellerStats = {
 
 function statsFor(map: Map<string, SellerStats>, seller: string): SellerStats {
   return map.get(seller) ?? DEFAULT_SELLER_STATS;
+}
+
+// For a single product or store page, which only ever needs ONE seller's
+// numbers: loadSellerStatsMap scoped to just that name, instead of the full
+// getSellerStatsMap() every such page used to call — which pulled every
+// seller's rating/plan/verification, aggregated from every order in the
+// whole marketplace (a load-test with 80k orders measured this at ~1.4s of
+// raw query time alone). listProducts() and listPublicProductsForSeller's
+// own "every seller on this page" case still need, and still use, the full
+// cached map — this is additive, not a replacement for that. Not cached
+// itself: a single indexed lookup is already cheap, and caching one entry
+// per distinct seller name would just be a second, unbounded cache to keep
+// correct alongside the existing whole-site one.
+async function getSingleSellerStats(seller: string): Promise<SellerStats> {
+  const map = await loadSellerStatsMap([seller]);
+  return statsFor(map, seller);
 }
 
 /* ------------------------------------------------------------------ */
@@ -707,12 +728,12 @@ export async function listPublicProductsForSeller(seller: { id: string | null; n
   for (const row of rows) byId.set(row.id as string, row);
 
   const [stats, imagesById] = await Promise.all([
-    getSellerStatsMap(),
+    getSingleSellerStats(seller.name),
     productImagesForIds([...byId.keys()]),
   ]);
   return sortForDisplay(
     [...byId.values()]
-      .map((row) => rowToProduct(row, statsFor(stats, row.seller as string), imagesById.get(row.id as string)))
+      .map((row) => rowToProduct(row, stats, imagesById.get(row.id as string)))
       .filter((p) => p.active !== false && p.moderationStatus !== "removed")
   );
 }
@@ -732,8 +753,8 @@ export async function getProduct(id: string): Promise<Product | null> {
   const result = await db.from("products").select("*").eq("id", id).maybeSingle();
   const row = assertNoError(result, "loading product") as Row | null;
   if (!row) return null;
-  const [stats, imagesById] = await Promise.all([getSellerStatsMap(), productImagesForIds([id])]);
-  return rowToProduct(row, statsFor(stats, row.seller as string), imagesById.get(id));
+  const [stats, imagesById] = await Promise.all([getSingleSellerStats(row.seller as string), productImagesForIds([id])]);
+  return rowToProduct(row, stats, imagesById.get(id));
 }
 
 let productSeq = 0;
@@ -2901,7 +2922,11 @@ export async function listOffersForRequest(requestId: string): Promise<Offer[]> 
     .eq("request_id", requestId)
     .order("created_at", { ascending: true });
   const rows = assertNoError(result, "listing offers") as Row[];
-  const stats = await getSellerStatsMap();
+  if (rows.length === 0) return [];
+  // One request's offers come from a handful of sellers, never the whole
+  // marketplace — scoped the same way getSingleSellerStats scopes a single
+  // one, just for however many distinct names actually showed up here.
+  const stats = await loadSellerStatsMap([...new Set(rows.map((row) => row.seller as string))]);
   return rows.map((row) => rowToOffer(row, statsFor(stats, row.seller as string)));
 }
 
@@ -3285,8 +3310,8 @@ export async function addSellerOfferToRequest(
     body: `${sellerName} responded to "${request.title}"`,
   });
 
-  const stats = await getSellerStatsMap();
-  return rowToOffer(row, statsFor(stats, sellerName));
+  const stats = await getSingleSellerStats(sellerName);
+  return rowToOffer(row, stats);
 }
 
 export async function acceptOffer(
