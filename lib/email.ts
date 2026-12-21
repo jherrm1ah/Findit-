@@ -55,7 +55,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
       },
       signal: controller.signal,
       body: JSON.stringify({
-        sender: { name: "FindIt", email: fromEmail },
+        sender: { name: "Orynthra labs", email: fromEmail },
         to: [{ email: to }],
         subject,
         textContent: text,
