@@ -227,6 +227,29 @@ export async function updateUserName(userId: string, name: string): Promise<User
   return rowToUser(row);
 }
 
+// Lets any buyer add/change the backup email "Forgot password?" can send a
+// code to (see lib/email.ts) — previously only ever collected during seller
+// verification. Phone stays the account's real identity; this never becomes
+// a second login credential. users.email has its own unique index
+// (schema.sql), so the 23505 catch below is the race-safe backstop behind
+// the plain existence check, the same pattern isBusinessNameTaken's own
+// unique-index race (migration 054) already uses.
+export async function updateUserEmail(userId: string, email: string): Promise<User> {
+  const trimmed = email.trim();
+  if (!trimmed) throw new ValidationError("Enter an email address.");
+  if (!EMAIL_RE.test(trimmed)) throw new ValidationError("Enter a valid email address.");
+  const db = getDb();
+  const existingResult = await db.from("users").select("id").eq("email", trimmed).maybeSingle();
+  const existing = assertNoError(existingResult, "checking for an existing account") as Row | null;
+  if (existing && existing.id !== userId) {
+    throw new ValidationError("An account with this email address already exists.");
+  }
+  const result = await db.from("users").update({ email: trimmed }).eq("id", userId).select().single();
+  if (result.error?.code === "23505") throw new ValidationError("An account with this email address already exists.");
+  const row = assertNoError(result, "updating email") as Row;
+  return rowToUser(row);
+}
+
 // A buyer who decides to start selling. Phone numbers are unique per account,
 // so without this the only route was to sign up again with a SECOND phone
 // number — which shut out exactly the people most likely to sell: the ones
@@ -480,6 +503,23 @@ export async function deleteAccount(userId: string, password: string): Promise<{
   const r = (data ?? {}) as { ok?: boolean; blocked?: string[] };
   if (r.ok) return { ok: true };
   return { ok: false, blocked: Array.isArray(r.blocked) && r.blocked.length ? r.blocked : ["Couldn't delete your account right now."] };
+}
+
+// The email-backup half of "Forgot password?" (see lib/email.ts): resolves
+// an email address straight to the one account's phone, so send-otp/
+// verify-otp/reset-password can keep working entirely in terms of phone —
+// the identity every other OTP record, rate limit, and session already keys
+// on — regardless of whether the person typed their phone or their email on
+// the reset form. Returns null for an unknown email without saying so (the
+// caller is responsible for the same "if that account exists" non-committal
+// response send-otp already gives for an unknown phone).
+export async function findPhoneByEmail(email: string): Promise<string | null> {
+  const trimmed = email.trim();
+  if (!trimmed) return null;
+  const db = getDb();
+  const result = await db.from("users").select("phone").eq("email", trimmed).maybeSingle();
+  const row = assertNoError(result, "looking up account by email") as Row | null;
+  return (row?.phone as string | undefined) ?? null;
 }
 
 // Only ever called after the caller has proven phone ownership via OTP

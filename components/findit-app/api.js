@@ -552,29 +552,33 @@ export const api = {
   // Reachable without a session (signup hasn't created an account yet).
   checkBusinessNameTaken: (name) =>
     request(`/api/sellers/business-name-available?name=${encodeURIComponent(name)}`).then((d) => d.taken),
-  sendOtp: (phone, purpose = "signup") =>
+  // identifierType lets the reset flow pass an email instead of a phone
+  // (see app/api/auth/send-otp/route.ts) — every other caller (signup,
+  // login's own reset-by-phone path) leaves it at the default and is
+  // unaffected.
+  sendOtp: (value, purpose = "signup", identifierType = "phone") =>
     request("/api/auth/send-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, purpose }),
+      body: JSON.stringify({ [identifierType]: value, purpose }),
     }),
-  resendOtp: (phone, purpose = "signup") =>
+  resendOtp: (value, purpose = "signup", identifierType = "phone") =>
     request("/api/auth/resend-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, purpose }),
+      body: JSON.stringify({ [identifierType]: value, purpose }),
     }),
-  verifyOtp: (phone, code, purpose = "signup") =>
+  verifyOtp: (value, code, purpose = "signup", identifierType = "phone") =>
     request("/api/auth/verify-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, code, purpose }),
+      body: JSON.stringify({ [identifierType]: value, code, purpose }),
     }),
-  resetPassword: (phone, newPassword) =>
+  resetPassword: (value, newPassword, identifierType = "phone") =>
     request("/api/auth/reset-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, newPassword }),
+      body: JSON.stringify({ [identifierType]: value, newPassword }),
     }),
   updateName: (name) =>
     request("/api/auth/name", {
@@ -587,6 +591,12 @@ export const api = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ businessName }),
+    }).then((d) => d.user),
+  updateEmail: (email) =>
+    request("/api/auth/email", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
     }).then((d) => d.user),
   updatePhone: (newPhone, currentPassword) =>
     request("/api/auth/phone", {
