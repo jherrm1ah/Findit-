@@ -38,6 +38,11 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
     skip: !(mode === "signup" && role === "seller"),
   });
   const [email, setEmail] = useState("");
+  // Reset mode only — lets "phone" (the same single field reset's form
+  // reuses) hold an email instead, as a backup when SMS isn't available
+  // (see app/api/auth/send-otp/route.ts). Cleared on toggle so a half-typed
+  // phone/email never gets sent as the other kind by mistake.
+  const [resetUseEmail, setResetUseEmail] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -57,6 +62,10 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
   const secondsLeft = expiresAt ? Math.max(0, Math.round((expiresAt - now) / 1000)) : 0;
   const resendSecondsLeft = resendAvailableAt ? Math.max(0, Math.round((resendAvailableAt - now) / 1000)) : 0;
   const codeExpired = step === "code" && expiresAt !== null && secondsLeft <= 0;
+  // Only reset mode ever sends an email instead of a phone — see api.js's
+  // identifierType param.
+  const identifierType = mode === "reset" && resetUseEmail ? "email" : "phone";
+  const resetIdentifierValid = resetUseEmail ? phone.trim().includes("@") : phone.trim().length >= 10;
 
   const applyOtpTimers = (otpResult) => {
     const expiresIn = otpResult?.expiresIn ?? 600;
@@ -119,7 +128,7 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
     setError(null);
     try {
       try {
-        await api.verifyOtp(phone, otpCode.trim(), mode === "reset" ? "reset" : "signup");
+        await api.verifyOtp(phone, otpCode.trim(), mode === "reset" ? "reset" : "signup", identifierType);
       } catch (err) {
         // Clear the boxes so the next attempt starts from a clean field rather
         // than leaving the rejected digits in place for the user to delete.
@@ -145,7 +154,7 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
     setResending(true);
     setError(null);
     try {
-      const otpResult = await api.resendOtp(phone, mode === "reset" ? "reset" : "signup");
+      const otpResult = await api.resendOtp(phone, mode === "reset" ? "reset" : "signup", identifierType);
       applyOtpTimers(otpResult);
       setOtpCode("");
       showToast?.("Code resent.", "success");
@@ -163,14 +172,19 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
   };
 
   const sendResetCode = async () => {
-    if (phone.trim().length < 10 || loading) return;
+    if (!resetIdentifierValid || loading) return;
     setLoading(true);
     setError(null);
     try {
-      const otpResult = await api.sendOtp(phone, "reset");
+      const otpResult = await api.sendOtp(phone, "reset", identifierType);
       if (otpResult.enabled === false) {
-        showToast?.("Password reset isn't available yet — contact support.", "error");
-        setMode("login");
+        showToast?.(
+          resetUseEmail
+            ? "Email reset isn't available yet — try your phone number instead."
+            : "Password reset isn't available yet — contact support.",
+          "error"
+        );
+        if (!resetUseEmail) setMode("login");
         return;
       }
       applyOtpTimers(otpResult);
@@ -189,14 +203,19 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
     setLoading(true);
     setError(null);
     try {
-      await api.resetPassword(phone, newPassword);
+      await api.resetPassword(phone, newPassword, identifierType);
       showToast?.("Password updated — log in with your new password.", "success");
       setMode("login");
       setStep("form");
       setPassword("");
+      // Login's own phone field reuses this same state — an email left over
+      // from reset-by-email would silently break login, so only clear it in
+      // that case; reset-by-phone keeps its nice "already filled in" login.
+      if (resetUseEmail) setPhone("");
       setNewPassword("");
       setNewPasswordConfirm("");
       setOtpCode("");
+      setResetUseEmail(false);
     } catch (err) {
       setError(err.message || "Something went wrong — try again.");
     } finally {
@@ -221,19 +240,30 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
             Reset your password
           </h1>
           <p className="text-[13px] text-[#6B6483] mt-1 text-center">
-            Enter your phone number and we'll send you a code.
+            {resetUseEmail
+              ? "Enter your account's email and we'll send you a code."
+              : "Enter your phone number and we'll send you a code."}
           </p>
         </div>
 
-        <Field label="Phone number">
+        <Field label={resetUseEmail ? "Email address" : "Phone number"}>
           <input
-            type="tel"
+            type={resetUseEmail ? "email" : "tel"}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="080X XXX XXXX"
+            placeholder={resetUseEmail ? "you@gmail.com" : "080X XXX XXXX"}
             className="input"
           />
         </Field>
+
+        <motion.button
+          type="button"
+          onClick={() => { setResetUseEmail((v) => !v); setPhone(""); setError(null); }}
+          {...bouncyPress}
+          className="text-center text-[12px] font-semibold text-[#7C3AED] mt-3"
+        >
+          {resetUseEmail ? "Use phone number instead" : "No access to your phone? Use email instead"}
+        </motion.button>
 
         <AnimatePresence>
           {error && (
@@ -251,10 +281,10 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
 
         <motion.button
           onClick={sendResetCode}
-          disabled={phone.trim().length < 10 || loading}
+          disabled={!resetIdentifierValid || loading}
           {...press}
           className={`w-full text-white text-[14px] font-semibold py-3.5 rounded-xl flex items-center justify-center gap-2 mt-6 mb-4 ${
-            phone.trim().length < 10 || loading ? "opacity-40" : "shadow-lg shadow-[#7C3AED]/25"
+            !resetIdentifierValid || loading ? "opacity-40" : "shadow-lg shadow-[#7C3AED]/25"
           }`}
           style={{ background: "linear-gradient(135deg,#A855F7,#7C3AED)" }}
         >
@@ -264,7 +294,7 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
 
         <motion.button
           type="button"
-          onClick={() => { setMode("login"); setError(null); }}
+          onClick={() => { setMode("login"); setError(null); setResetUseEmail(false); setPhone(""); }}
           {...bouncyPress}
           className="text-center text-[13px] font-semibold text-[#7C3AED] mt-auto"
         >
@@ -290,7 +320,9 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
           <h1 className="text-[22px] font-bold text-[#1E1B4B] mt-4" style={{ fontFamily: "var(--font-fraunces), Fraunces, serif" }}>
             Choose a new password
           </h1>
-          <p className="text-[13px] text-[#6B6483] mt-1 text-center">Your phone number is verified.</p>
+          <p className="text-[13px] text-[#6B6483] mt-1 text-center">
+            {resetUseEmail ? "Your email is verified." : "Your phone number is verified."}
+          </p>
         </div>
 
         <div className="space-y-4">
@@ -357,7 +389,16 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
       </motion.div>
     );
   } else if (step === "code") {
-    const maskedPhone = phone.length > 4 ? `${phone.slice(0, -4).replace(/./g, "•")}${phone.slice(-4)}` : phone;
+    const maskedIdentifier =
+      mode === "reset" && resetUseEmail
+        ? (() => {
+            const at = phone.indexOf("@");
+            if (at <= 1) return phone;
+            return `${phone.slice(0, 2)}${"•".repeat(Math.max(1, at - 2))}${phone.slice(at)}`;
+          })()
+        : phone.length > 4
+        ? `${phone.slice(0, -4).replace(/./g, "•")}${phone.slice(-4)}`
+        : phone;
     stepContent = (
       <motion.div
         initial={{ opacity: 0, y: 16 }}
@@ -370,10 +411,10 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
             <Logo size={44} />
           </motion.div>
           <h1 className="text-[22px] font-bold text-[#1E1B4B] mt-4" style={{ fontFamily: "var(--font-fraunces), Fraunces, serif" }}>
-            Verify your phone
+            {mode === "reset" && resetUseEmail ? "Verify your email" : "Verify your phone"}
           </h1>
           <p className="text-[13px] text-[#6B6483] mt-1 text-center">
-            We sent a 6-digit code to {maskedPhone}.
+            We sent a 6-digit code to {maskedIdentifier}.
           </p>
         </div>
 
@@ -432,7 +473,7 @@ export default function Login({ onDone, showToast, initialMode = "login", onDism
           {...bouncyPress}
           className="text-center text-[13px] font-semibold text-[#7C3AED] mt-auto"
         >
-          ← Change phone number
+          ← {mode === "reset" && resetUseEmail ? "Change email" : "Change phone number"}
         </motion.button>
 
         <style>{`.input{width:100%;background:white;border:1px solid #ECE9F7;border-radius:10px;padding:11px 13px;font-size:13px;color:#1E1B4B;outline:none} .input:focus{border-color:#7C3AED}`}</style>

@@ -824,6 +824,11 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
     onUserUpdate(updated);
   };
 
+  const handleUpdateEmail = async (email) => {
+    const updated = await api.updateEmail(email);
+    onUserUpdate(updated);
+  };
+
   const handleUpdateBusinessName = async (businessName) => {
     const updated = await api.updateBusinessName(businessName);
     onUserUpdate(updated);
@@ -2015,6 +2020,7 @@ export default function MainApp({ user, onLogout, onRequireAuth, showToast, onUs
           <AccountDetails
             user={user}
             onUpdateName={handleUpdateName}
+            onUpdateEmail={handleUpdateEmail}
             onUpdateBusinessName={handleUpdateBusinessName}
             onUpdatePhone={handleUpdatePhone}
             onUpdatePassword={handleUpdatePassword}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { User, Store, FileText, Phone, Lock, Pencil, AlertTriangle, Trash2 } from "lucide-react";
+import { User, Store, FileText, Phone, Lock, Pencil, AlertTriangle, Trash2, Mail } from "lucide-react";
 import { Field } from "./shared";
 import { formatPhoneLocal } from "@/lib/phone";
 import { useBusinessNameTakenWarning } from "./useBusinessNameCheck";
@@ -110,6 +110,7 @@ function DeleteAccountCard({ onDeleteAccount }) {
 export default function AccountDetails({
   user,
   onUpdateName,
+  onUpdateEmail,
   onUpdateBusinessName,
   onUpdatePhone,
   onUpdatePassword,
@@ -122,6 +123,10 @@ export default function AccountDetails({
   const [name, setName] = useState(user.name);
   const [savingName, setSavingName] = useState(false);
   useEffect(() => setName(user.name), [user.name]);
+
+  const [email, setEmail] = useState(user.email || "");
+  const [savingEmail, setSavingEmail] = useState(false);
+  useEffect(() => setEmail(user.email || ""), [user.email]);
 
   const [businessName, setBusinessName] = useState(user.businessName || "");
   const [savingBusinessName, setSavingBusinessName] = useState(false);
@@ -157,6 +162,19 @@ export default function AccountDetails({
       showToast?.(err.message || "Couldn't update your name.", "error");
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const saveEmail = async () => {
+    if (!email.trim() || savingEmail) return;
+    setSavingEmail(true);
+    try {
+      await onUpdateEmail(email.trim());
+      showToast?.("Email saved — you can use it to reset your password if you ever lose access to your phone.", "success");
+    } catch (err) {
+      showToast?.(err.message || "Couldn't save your email.", "error");
+    } finally {
+      setSavingEmail(false);
     }
   };
 
@@ -228,7 +246,7 @@ export default function AccountDetails({
         Personal details
       </h1>
       <p className="text-[12px] text-[#6B6483] mb-5">
-        Your name{isSeller ? ", business name, bio" : ""}, phone number, and password.
+        Your name{isSeller ? ", business name, bio" : ""}, backup email, phone number, and password.
       </p>
 
       <div className="flex items-center gap-3 bg-white border border-[#ECE9F7] rounded-[20px] p-4 mb-5 shadow-sm shadow-[#4C1D95]/5">
@@ -265,6 +283,31 @@ export default function AccountDetails({
           style={{ background: "linear-gradient(135deg,#A855F7,#7C3AED)" }}
         >
           {savingName ? "Saving…" : "Save name"}
+        </button>
+      </div>
+
+      <div className="bg-white border border-[#ECE9F7] rounded-[20px] p-4 mb-4 shadow-sm shadow-[#4C1D95]/5">
+        <SectionHeader icon={Mail} label="Backup email" />
+        <Field label="Email address">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@gmail.com"
+            className="input"
+          />
+        </Field>
+        <p className="text-[11px] text-[#8A8372] mt-2">
+          Your phone number is still how you log in — this is only a backup so you can reset your
+          password by email if you ever lose access to your phone.
+        </p>
+        <button
+          onClick={saveEmail}
+          disabled={!email.trim() || email.trim() === (user.email || "") || savingEmail}
+          className="mt-3 text-[12.5px] font-semibold text-white px-4 py-2.5 rounded-xl disabled:opacity-40"
+          style={{ background: "linear-gradient(135deg,#A855F7,#7C3AED)" }}
+        >
+          {savingEmail ? "Saving…" : "Save email"}
         </button>
       </div>
 

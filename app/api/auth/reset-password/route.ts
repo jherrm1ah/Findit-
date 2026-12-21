@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { normalizePhone, resetPasswordForPhone } from "@/lib/auth";
+import { normalizePhone, resetPasswordForPhone, findPhoneByEmail } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { errorResponse } from "@/lib/errors";
 import { isSmsConfigured } from "@/lib/sms";
+import { isEmailConfigured } from "@/lib/email";
 import { isRecentlyVerified, clearOtp } from "@/lib/otp";
 
 const MAX_ATTEMPTS = 5;
@@ -11,9 +12,19 @@ const WINDOW_MS = 15 * 60 * 1000;
 // Unauthenticated by design — this IS the "I can't log in" recovery path.
 // Safety instead comes from requiring a phone that was just OTP-verified
 // (see lib/otp.ts#isRecentlyVerified), the same proof-of-phone-ownership
-// gate signup uses.
+// gate signup uses. An email in the body is resolved to that same phone
+// (see lib/auth.ts#findPhoneByEmail) — the actual reset is always phone-
+// keyed, whichever identifier the person verified with.
 export async function POST(req: NextRequest) {
-  if (!isSmsConfigured()) {
+  let body: { phone?: string; email?: string; newPassword?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const viaEmail = Boolean(body.email) && !body.phone;
+
+  if (viaEmail ? !isEmailConfigured() : !isSmsConfigured()) {
     return NextResponse.json(
       { error: "Password reset isn't available yet — contact support." },
       { status: 400 }
@@ -29,18 +40,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { phone?: string; newPassword?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-  if (!body.phone || !body.newPassword) {
+  if ((!viaEmail && !body.phone) || (viaEmail && !body.email) || !body.newPassword) {
     return NextResponse.json({ error: "Enter your phone number and new password." }, { status: 400 });
   }
 
-  const phone = normalizePhone(body.phone);
-  if (!(await isRecentlyVerified(phone, "reset"))) {
+  const phone = viaEmail ? await findPhoneByEmail(body.email!.trim()) : normalizePhone(body.phone!);
+  if (!phone || !(await isRecentlyVerified(phone, "reset"))) {
     return NextResponse.json({ error: "Verify your phone number first." }, { status: 400 });
   }
 
